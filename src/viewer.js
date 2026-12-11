@@ -179,6 +179,7 @@ function apply() {
   st.action.time = st.t;
   st.inst.anim.mixer.update(0);
   st.inst.grip?.(st.clip, st.t / duration(), 0, true);
+  st.inst.anim.applyGround();
   const d = duration();
   $('scrub').value = Math.round((st.t / d) * 1000);
   $('time').textContent = `${st.t.toFixed(2)} / ${d.toFixed(2)} 秒`;

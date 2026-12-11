@@ -12,7 +12,7 @@ const DEFS = {
   wolf:   { file: 'Wolf.gltf',        height: 1.25, yaw: 0, fixColor: true },
   boar:   { file: 'Bull.gltf',        height: 2.0, yaw: 0, fixColor: true },
   brute:  { file: 'Yeti.gltf',        height: 3.3, yaw: 0 },
-  lion:   { file: 'Demon.gltf',       height: 3.9, yaw: 0 },
+  lion:   { file: 'Demon.gltf',       height: 3.9, yaw: 0, groundIgnore: ['Trident'] }, // 三叉戟插地不算
 };
 
 export const assets = {};
@@ -36,7 +36,8 @@ export async function loadAssets(onProgress) {
       const box = new THREE.Box3().setFromObject(gltf.scene, true);
       const h = box.max.y - box.min.y || 1;
       if (DEFS[k].guard) gltf.animations.push(makeBlockClip(gltf.scene, gltf.animations));
-      assets[k] = { scene: gltf.scene, clips: gltf.animations, scale: DEFS[k].height / h, yaw: DEFS[k].yaw };
+      const ground = measureGround(gltf.scene, gltf.animations, DEFS[k].groundIgnore);
+      assets[k] = { scene: gltf.scene, clips: gltf.animations, ground, scale: DEFS[k].height / h, yaw: DEFS[k].yaw };
       onProgress?.(++done / keys.length);
     })
   );
@@ -80,6 +81,47 @@ function makeBlockClip(root, clips) {
   return new THREE.AnimationClip('Block', 1, tracks);
 }
 
+// 有些動作會讓身體低於地板（翻滾時頭、倒地時身體、巨人跑步時腳）。
+// 載入時把每個動作逐格算出「最低點低於地板多少」，播放時把模型往上抬這麼多，最低點就剛好貼地。
+const GROUND_FPS = 30;
+function measureGround(root, clips, ignore = []) {
+  const meshes = [];
+  root.traverse((o) => { if (o.isSkinnedMesh && !ignore.includes(o.name)) meshes.push(o); });
+  const nodes = [];
+  root.traverse((o) => nodes.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
+  const mixer = new THREE.AnimationMixer(root);
+  const v = new THREE.Vector3();
+  const out = {};
+  for (const clip of clips) {
+    const action = mixer.clipAction(clip);
+    mixer.stopAllAction();
+    action.reset().play();
+    const n = Math.max(1, Math.ceil(clip.duration * GROUND_FPS));
+    const lift = new Float32Array(n + 1);
+    for (let i = 0; i <= n; i++) {
+      action.time = (clip.duration * i) / n;
+      mixer.update(0);
+      root.updateMatrixWorld(true);
+      let min = Infinity;
+      for (const m of meshes) {
+        const count = m.geometry.attributes.position.count;
+        for (let k = 0; k < count; k += 2) {
+          m.getVertexPosition(k, v);
+          v.applyMatrix4(m.matrixWorld);
+          if (v.y < min) min = v.y;
+        }
+      }
+      lift[i] = Math.max(0, -min);
+    }
+    out[clip.name] = lift;
+  }
+  mixer.stopAllAction();
+  mixer.uncacheRoot(root);
+  for (const [o, p, q, sc] of nodes) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(sc); }
+  root.updateMatrixWorld(true);
+  return out;
+}
+
 // 複製一份可獨立播放動畫、獨立閃白的模型
 export function instance(key) {
   const a = assets[key];
@@ -97,7 +139,11 @@ export function instance(key) {
   root.rotation.y = a.yaw;
   const group = new THREE.Group();
   group.add(root);
-  return { group, mats, anim: new Animator(root, a.clips), bone: (n) => root.getObjectByName(n) };
+  const anim = new Animator(root, a.clips);
+  anim.ground = a.ground;
+  anim.groundScale = a.scale;
+  anim.groundIgnore = DEFS[key].groundIgnore;
+  return { group, mats, anim, bone: (n) => root.getObjectByName(n) };
 }
 
 // 角鬥士模型沒有武器：把劍綁在右手的骨頭上（遊戲與動作測試頁共用）
@@ -143,6 +189,7 @@ export function armWithSword(m, color = 0xf5f5f5) {
   return sword;
 }
 
+const _v = new THREE.Vector3(), _p = new THREE.Vector3();
 export class Animator {
   constructor(root, clips) {
     this.mixer = new THREE.AnimationMixer(root);
@@ -183,5 +230,45 @@ export class Animator {
   update(dt) {
     this.lock -= dt;
     this.mixer.update(dt);
+    this.applyGround();
+  }
+
+  // 依目前播放中的動作決定要抬高多少，讓模型最低點貼地。
+  // 兩個動作交接時姿勢是混合的，取較高的那個比較保險（寧可浮一點也不要插進地板）。
+  applyGround() {
+    if (!this.ground) return;
+    let lift = 0, blending = 0;
+    for (const [name, a] of Object.entries(this.actions)) {
+      if (!a.isScheduled() || !a.enabled) continue; // 停掉的動作不算
+      const w = a.getEffectiveWeight();
+      const curve = this.ground[name];
+      if (w <= 0 || !curve) continue;
+      const d = a.getClip().duration || 1;
+      const f = Math.min(1, Math.max(0, a.time / d)) * (curve.length - 1);
+      const i = Math.floor(f), t = f - i;
+      const here = curve[i] + (curve[Math.min(i + 1, curve.length - 1)] - curve[i]) * t;
+      if (w > 0.02) { lift = Math.max(lift, here); blending++; }
+    }
+    const root = this.mixer.getRoot();
+    root.position.y = lift * this.groundScale;
+    // 交接中的混合姿勢可能比前後兩個動作都低：這時實際量一次（只取部分頂點）補上差距
+    if (blending > 1) {
+      root.updateMatrixWorld(true);
+      if (!this.groundMeshes) {
+        this.groundMeshes = [];
+        root.traverse((o) => { if (o.isSkinnedMesh && !this.groundIgnore?.includes(o.name)) this.groundMeshes.push(o); });
+      }
+      let min = Infinity;
+      for (const m of this.groundMeshes) {
+        const count = m.geometry.attributes.position.count;
+        for (let k = 0; k < count; k += 8) {
+          m.getVertexPosition(k, _v);
+          _v.applyMatrix4(m.matrixWorld);
+          if (_v.y < min) min = _v.y;
+        }
+      }
+      const floor = root.parent ? root.parent.getWorldPosition(_p).y : 0;
+      if (min < floor) root.position.y += (floor - min) / (root.parent?.getWorldScale(_p).y || 1);
+    }
   }
 }
