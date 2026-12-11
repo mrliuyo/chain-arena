@@ -50,7 +50,7 @@ addEventListener('resize', resize);
 resize();
 
 // 載入角色模型；失敗時（例如離線）改用基本幾何模型
-const MENU_BTNS = ['btn-solo', 'btn-duo', 'btn-host', 'btn-join'];
+const MENU_BTNS = ['btn-solo', 'btn-host', 'btn-join'];
 for (const id of MENU_BTNS) $(id).disabled = true;
 $('load-note').hidden = false;
 try {
@@ -106,12 +106,12 @@ shake.add = (a) => { rawShake(a); emit(['k', a]); };
 /* ---------- 輸入 ---------- */
 const keys = new Set();
 const pressed = new Set();
+// 每台電腦只有一位玩家：WASD 或方向鍵都能移動
 const BIND = {
-  p1: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], attack: ['KeyF', 'Space', 'Mouse0'], dash: ['KeyG', 'ShiftLeft'], block: ['KeyE'] },
-  p2: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], attack: ['Enter', 'NumpadEnter', 'KeyK'], dash: ['ShiftRight', 'KeyL'], block: ['Slash', 'KeyO'] },
+  up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
+  attack: ['KeyF', 'Space', 'Mouse0', 'KeyJ', 'Enter'], dash: ['KeyG', 'ShiftLeft', 'ShiftRight', 'KeyK'], block: ['KeyE', 'KeyL'],
 };
-const SOLO_EXTRA = { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], attack: ['Enter', 'KeyJ'], dash: ['ShiftRight', 'KeyK'], block: ['KeyL'] };
-const GAME_KEYS = new Set([...Object.values(BIND), SOLO_EXTRA].flatMap((b) => Object.values(b).flat()));
+const GAME_KEYS = new Set(Object.values(BIND).flat());
 const typing = (e) => e.target instanceof HTMLInputElement;
 addEventListener('keydown', (e) => {
   if (typing(e)) return;
@@ -121,7 +121,7 @@ addEventListener('keydown', (e) => {
   onKey(e.code);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-// 滑鼠左鍵揮劍（P1；線上時每個人都是自己的 P1）
+// 滑鼠左鍵揮劍
 canvas.addEventListener('mousedown', (e) => {
   if (e.button !== 0 || state.mode !== 'playing') return;
   e.preventDefault();
@@ -130,20 +130,20 @@ canvas.addEventListener('mousedown', (e) => {
 // 本機遊戲切到別的視窗會暫停；線上遊戲不會停
 addEventListener('blur', () => { keys.clear(); if (state.mode === 'playing' && !net.role) setPaused(true); });
 
-function inputFor(bind, extra) {
-  const held = (main, ex) => main.some((k) => keys.has(k)) || (ex || []).some((k) => keys.has(k));
-  const tap = (main, ex) => main.some((k) => pressed.has(k)) || (ex || []).some((k) => pressed.has(k));
-  let mx = (held(bind.right, extra?.right) ? 1 : 0) - (held(bind.left, extra?.left) ? 1 : 0);
-  let mz = (held(bind.down, extra?.down) ? 1 : 0) - (held(bind.up, extra?.up) ? 1 : 0);
+function readInput() {
+  const held = (list) => list.some((k) => keys.has(k));
+  const tap = (list) => list.some((k) => pressed.has(k));
+  let mx = (held(BIND.right) ? 1 : 0) - (held(BIND.left) ? 1 : 0);
+  let mz = (held(BIND.down) ? 1 : 0) - (held(BIND.up) ? 1 : 0);
   const l = Math.hypot(mx, mz);
   if (l > 0) { mx /= l; mz /= l; }
-  return { mx, mz, attack: tap(bind.attack, extra?.attack), dash: tap(bind.dash, extra?.dash), block: held(bind.block, extra?.block) };
+  return { mx, mz, attack: tap(BIND.attack), dash: tap(BIND.dash), block: held(BIND.block) };
 }
 
 /* ---------- 遊戲狀態 ---------- */
 const state = {
   mode: 'title', // title | lobby | playing | paused | upgrade | over | win
-  kind: 'solo',  // solo | duo | online
+  kind: 'solo',  // solo | online
   team: { ...BASE_TEAM },
   fight: 0,
   queue: [],
@@ -195,7 +195,7 @@ class Gladiator {
     }
     this.idx = idx;
     this.name = `P${idx + 1}`;
-    this.ctrl = 'ai'; // key1（P1 按鍵）| key2（P2 按鍵）| ai | net（線上客人）
+    this.ctrl = 'ai'; // key（這台電腦的玩家）| ai | net（線上客人）
     this.pos = new V3();
     this.vel = new V3();
     this.hp = BASE_TEAM.maxHp;
@@ -763,8 +763,7 @@ function remoteInput(seat) {
 }
 
 function inputOf(g, dt) {
-  if (g.ctrl === 'key1') return inputFor(BIND.p1, state.kind === 'duo' ? null : SOLO_EXTRA);
-  if (g.ctrl === 'key2') return inputFor(BIND.p2);
+  if (g.ctrl === 'key') return readInput();
   if (g.ctrl === 'net') return remoteInput(g.idx);
   let leader = partnerOf(g);
   if (leader.downed || leader.ctrl === 'ai') {
@@ -778,14 +777,13 @@ function inputOf(g, dt) {
 /* ---------- 流程 ---------- */
 function startRun(kind = state.kind) {
   state.kind = kind;
-  if (kind === 'solo') setSquad(2, ['key1', 'ai']);
-  else if (kind === 'duo') setSquad(2, ['key1', 'key2']);
+  if (kind === 'solo') setSquad(2, ['key', 'ai']);
   else {
     // 線上：依加入順序排座位；兩人一組，單數時最後一組由 AI 補上
     const guests = net.room.slots().sort((a, b) => a - b);
     net.seatOf = new Map(guests.map((slot, i) => [slot, i + 1]));
     const n = seatsFor(guests.length + 1);
-    const ctrls = Array.from({ length: n }, (_, i) => (i === 0 ? 'key1' : i <= guests.length ? 'net' : 'ai'));
+    const ctrls = Array.from({ length: n }, (_, i) => (i === 0 ? 'key' : i <= guests.length ? 'net' : 'ai'));
     net.inputs = {}; net.used = {}; net.lastIn = {};
     for (let i = 1; i < n; i++) net.lastIn[i] = performance.now();
     setSquad(n, ctrls);
@@ -956,9 +954,8 @@ function banner(text, sec) {
 function onKey(code) {
   if (state.mode === 'title') {
     if (code === 'Digit1' || code === 'Numpad1') startRun('solo');
-    if (code === 'Digit2' || code === 'Numpad2') startRun('duo');
-    if (code === 'Digit3' || code === 'Numpad3') openHost();
-    if (code === 'Digit4' || code === 'Numpad4') openJoin();
+    if (code === 'Digit2' || code === 'Numpad2') openHost();
+    if (code === 'Digit3' || code === 'Numpad3') openJoin();
   } else if (code === 'Escape' || code === 'KeyP') {
     if (state.mode === 'playing') setPaused(true); // 線上時只開關選單
     else if (state.mode === 'paused') setPaused(false);
@@ -971,7 +968,6 @@ function onKey(code) {
 }
 
 $('btn-solo').onclick = () => startRun('solo');
-$('btn-duo').onclick = () => startRun('duo');
 $('btn-host').onclick = () => openHost();
 $('btn-join').onclick = () => openJoin();
 $('btn-resume').onclick = () => setPaused(false);
@@ -1306,7 +1302,7 @@ function guestTick(dt) {
   // 送出自己的按鍵（不在戰鬥中也定時送，讓房主知道還在線）
   {
     const playing = state.mode === 'playing';
-    const inp = playing ? inputFor(BIND.p1, SOLO_EXTRA) : { mx: 0, mz: 0, attack: false, dash: false, block: false };
+    const inp = playing ? readInput() : { mx: 0, mz: 0, attack: false, dash: false, block: false };
     if (inp.attack) net.aCount++;
     if (inp.dash) net.dCount++;
     if (playing) pressed.clear();
@@ -1534,7 +1530,7 @@ ticker.onmessage = () => { if (net.role) step(performance.now()); };
 
 // 標題畫面：P1、P2 站在場中央
 function toTitle() {
-  setSquad(2, ['key1', 'ai']);
+  setSquad(2, ['key', 'ai']);
   glads[0].reset(-2.5, 0.5);
   glads[1].reset(2.5, 0.5);
   glads[0].facing = glads[1].facing = 0;
