@@ -51,7 +51,7 @@ export const UPGRADES = [
   { id: 'heavy',   name: '加重鏈環',   desc: '鎖鏈傷害 +40%',            apply: (t) => (t.chainDmg *= 1.4) },
   { id: 'long',    name: '更長的鎖鏈', desc: '鎖鏈長度 +1.5 公尺',       apply: (t) => (t.chainLen += 1.5) },
   { id: 'vital',   name: '強健',       desc: '最大 HP +20，並回滿這 20', apply: (t, g) => { t.maxHp += 20; g.forEach((x) => (x.hp += 20)); } },
-  { id: 'dash',    name: '靈巧',       desc: '衝刺冷卻 -25%',            apply: (t) => (t.dashCd *= 0.75) },
+  { id: 'dash',    name: '靈巧',       desc: '翻滾冷卻 -25%',            apply: (t) => (t.dashCd *= 0.75) },
   { id: 'leech',   name: '嗜血鎖鏈',   desc: '鎖鏈造成傷害的 8% 回復 HP', apply: (t) => (t.lifesteal += 0.08) },
   { id: 'rest',    name: '包紮休息',   desc: '兩人各回復 50% HP',        apply: (t, g) => g.forEach((x) => (x.hp = Math.min(t.maxHp, x.hp + t.maxHp * 0.5))) },
   { id: 'fleet',   name: '輕裝',       desc: '移動速度 +12%',            apply: (t) => (t.moveSpeed *= 1.12) },
@@ -63,7 +63,7 @@ export const CURE = { id: 'cure', name: '找醫生', desc: '治好兩人身上�
 export const INJURIES = [
   { id: 'limp',   name: '跛腳', desc: '移動 -15%' },
   { id: 'arm',    name: '臂傷', desc: '劍傷害 -25%' },
-  { id: 'shaken', name: '驚魂', desc: '衝刺冷卻 +50%' },
+  { id: 'shaken', name: '驚魂', desc: '翻滾冷卻 +50%' },
 ];
 
 // 各野獸要用的動畫（名稱來自模型檔）
@@ -76,3 +76,15 @@ export const ANIM = {
 
 export const SLASH_LEN = 0.5;          // 揮劍動畫長度（秒）
 export const SLASH_HIT = [0.38, 0.78]; // 劍往前劈、會造成傷害的區段（動畫進度）
+
+// 翻滾：整段翻滾都無敵
+export const ROLL_T = 0.45;        // 翻滾時間（秒）
+export const ROLL_SPEED = [13, 6]; // 開始與結束時的速度，約滾 4 公尺
+// 格擋（按住）：擋住正面的攻擊
+export const BLOCK = {
+  arc: 1.3,          // 正面多少角度內擋得到（弧度，左右各約 75°）
+  dmg: 0.25,         // 擋下後只受多少傷害
+  perfect: 0.25,     // 剛舉起劍的這段時間內被打到＝完美格擋：不受傷，攻擊者暈眩
+  stun: 0.9,         // 完美格擋讓攻擊者暈眩幾秒
+  move: 0.4,         // 格擋時的移動速度倍率
+};

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadAssets, instance, armWithSword } from './assets.js';
-import { ENEMIES, ANIM, SLASH_LEN, SLASH_HIT, COLORS } from './config.js';
+import { ENEMIES, ANIM, SLASH_LEN, SLASH_HIT, COLORS, ROLL_T } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const FRAME = 1 / 30;
@@ -23,7 +23,8 @@ function gameUse(model) {
       Idle: { use: '待機' },
       Run: { use: '移動（依速度調整播放速率）' },
       SwordSlash: { use: '揮劍', length: SLASH_LEN, hit: SLASH_HIT },
-      Roll: { use: '衝刺', length: 0.34 },
+      Roll: { use: '翻滾閃避（整段無敵）', length: ROLL_T },
+      Block: { use: '格擋（按住；用出拳架式做的靜止姿勢）' },
       RecieveHit: { use: '被打中', length: 0.35 },
       Death: { use: '倒地', length: 0.9 },
       StandUp: { use: '被隊友扶起', length: 0.6 },
@@ -177,6 +178,7 @@ function apply() {
   if (!st.action) return;
   st.action.time = st.t;
   st.inst.anim.mixer.update(0);
+  st.inst.grip?.(st.clip, st.t / duration(), 0, true);
   const d = duration();
   $('scrub').value = Math.round((st.t / d) * 1000);
   $('time').textContent = `${st.t.toFixed(2)} / ${d.toFixed(2)} 秒`;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA_R, MAX_ALIVE, SPAWN_GAP, HEAL_BETWEEN, COLORS, BATTLES, ENEMIES, BASE_TEAM, UPGRADES, CURE, INJURIES, ANIM, SLASH_LEN, SLASH_HIT } from './config.js';
+import { ARENA_R, MAX_ALIVE, SPAWN_GAP, HEAL_BETWEEN, COLORS, BATTLES, ENEMIES, BASE_TEAM, UPGRADES, CURE, INJURIES, ANIM, SLASH_LEN, SLASH_HIT, ROLL_T, ROLL_SPEED, BLOCK } from './config.js';
 import { makeGladiator, makeEnemy, makeArena, makeTelegraphs } from './models.js';
 import { loadAssets, assetsReady, instance, armWithSword } from './assets.js';
 import { Chain } from './chain.js';
@@ -67,11 +67,11 @@ const shake = new Shake();
 const keys = new Set();
 const pressed = new Set();
 const BIND = {
-  p1: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], attack: ['KeyF', 'Space'], dash: ['KeyG', 'ShiftLeft'] },
-  p2: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], attack: ['Enter', 'NumpadEnter', 'KeyK'], dash: ['ShiftRight', 'KeyL'] },
+  p1: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], attack: ['KeyF', 'Space'], dash: ['KeyG', 'ShiftLeft'], block: ['KeyE'] },
+  p2: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], attack: ['Enter', 'NumpadEnter', 'KeyK'], dash: ['ShiftRight', 'KeyL'], block: ['Slash', 'KeyO'] },
 };
-const SOLO_EXTRA = { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], attack: ['Enter', 'KeyJ'], dash: ['ShiftRight', 'KeyK'] };
-const GAME_KEYS = new Set(Object.values(BIND).flatMap((b) => Object.values(b).flat()));
+const SOLO_EXTRA = { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], attack: ['Enter', 'KeyJ'], dash: ['ShiftRight', 'KeyK'], block: ['KeyL'] };
+const GAME_KEYS = new Set([...Object.values(BIND), SOLO_EXTRA].flatMap((b) => Object.values(b).flat()));
 addEventListener('keydown', (e) => {
   if (GAME_KEYS.has(e.code) && state.mode === 'playing') e.preventDefault();
   if (!e.repeat) pressed.add(e.code);
@@ -88,7 +88,7 @@ function inputFor(bind, extra) {
   let mz = (held(bind.down, extra?.down) ? 1 : 0) - (held(bind.up, extra?.up) ? 1 : 0);
   const l = Math.hypot(mx, mz);
   if (l > 0) { mx /= l; mz /= l; }
-  return { mx, mz, attack: tap(bind.attack, extra?.attack), dash: tap(bind.dash, extra?.dash) };
+  return { mx, mz, attack: tap(bind.attack, extra?.attack), dash: tap(bind.dash, extra?.dash), block: held(bind.block, extra?.block) };
 }
 
 /* ---------- 遊戲狀態 ---------- */
@@ -116,6 +116,7 @@ class Gladiator {
       this.mats = m.mats;
       this.anim = m.anim;
       armWithSword(m, color);
+      this.grip = m.grip;
       // 腳下的顏色圈，分辨 P1 / P2
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.62, 0.78, 32),
@@ -150,6 +151,7 @@ class Gladiator {
     this.downed = false; this.revive = 0; this.wasDowned = false;
     this.swingHit = new Set();
     this.walk = 0;
+    this.blockT = -1; // 舉劍格擋了多久；-1＝沒有在格擋
   }
   has(id) { return this.injuries.some((i) => i.id === id); }
   get speed() { return state.team.moveSpeed * (this.has('limp') ? 0.85 : 1); }
@@ -159,28 +161,64 @@ class Gladiator {
 const glads = [new Gladiator(0, COLORS.p1), new Gladiator(1, COLORS.p2)];
 const partnerOf = (g) => glads[1 - g.idx];
 
-function hurtGladiator(g, dmg, from, knock = 6) {
+// src：攻擊的野獸（完美格擋時讓牠暈眩）
+function hurtGladiator(g, dmg, from, knock = 6, src = null) {
   if (g.downed || g.invuln > 0 || state.mode !== 'playing') return;
+  if (g.blockT >= 0 && from && Math.abs(wrapAngle(angleTo(g.pos, from) - g.facing)) < BLOCK.arc) {
+    const d = new V3(g.pos.x - from.x, 0, g.pos.z - from.z).normalize();
+    const spark = { x: g.pos.x - d.x * 0.6, y: 1.3, z: g.pos.z - d.z * 0.6 };
+    g.invuln = 0.25;
+    if (g.blockT < BLOCK.perfect) {
+      // 完美格擋：不受傷，攻擊者被彈開並暈眩
+      g.vel.addScaledVector(d, knock * 0.2);
+      fx.burst(spark, 0xffffff, 26, 7, 4);
+      shake.add(0.3);
+      state.stats.parries++;
+      if (src && !src.dead) {
+        src.stun = Math.max(src.stun, BLOCK.stun * (src.type === 'lion' ? 0.6 : 1));
+        src.state = 'chase';
+        src.cd = src.s.cd;
+        if (src.line) src.line.visible = false;
+        if (src.ring) src.ring.visible = false;
+        src.knock.addScaledVector(d, -8 / src.s.mass);
+      }
+      banner('完美格擋！', 0.8);
+      return;
+    }
+    dmg *= BLOCK.dmg;
+    knock *= 0.4;
+    fx.burst(spark, 0xd4d4d4, 12, 5, 3);
+    g.hp -= dmg;
+    state.stats.taken += dmg;
+    g.vel.addScaledVector(d, knock);
+    shake.add(0.15);
+    if (g.hp <= 0) knockDown(g);
+    return;
+  }
   g.hp -= dmg;
   state.stats.taken += dmg;
   g.flash = 0.15;
   g.invuln = 0.35;
-  if (g.anim && g.attackT <= 0 && g.hp > 0) g.anim.play('RecieveHit', { once: true, length: 0.35, restart: true });
+  if (g.anim && g.attackT <= 0 && g.blockT < 0 && g.hp > 0) g.anim.play('RecieveHit', { once: true, length: 0.35, restart: true });
   if (from) {
     const d = new V3(g.pos.x - from.x, 0, g.pos.z - from.z).normalize();
     g.vel.addScaledVector(d, knock);
   }
   fx.burst({ x: g.pos.x, y: 1.2, z: g.pos.z }, COLORS.danger, 10, 5);
   shake.add(0.35);
-  if (g.hp <= 0) {
-    g.hp = 0;
-    g.downed = true;
-    g.wasDowned = true;
-    g.revive = 0;
-    state.stats.downs++;
-    g.anim?.play('Death', { once: true, hold: true, length: 0.9 });
-    banner(`${g.name} 倒下了！靠近他 2 秒就能扶起來`, 2.2);
-  }
+  if (g.hp <= 0) knockDown(g);
+}
+
+function knockDown(g) {
+  g.hp = 0;
+  g.blockT = -1;
+  g.downed = true;
+  g.wasDowned = true;
+  g.revive = 0;
+  state.stats.downs++;
+  if (g.anim) g.anim.lock = 0;
+  g.anim?.play('Death', { once: true, hold: true, length: 0.9 });
+  banner(`${g.name} 倒下了！靠近他 2 秒就能扶起來`, 2.2);
 }
 
 function updateGladiator(g, inp, dt) {
@@ -196,29 +234,47 @@ function updateGladiator(g, inp, dt) {
 
   if (g.dashT > 0) {
     g.dashT -= dt;
-    g.pos.addScaledVector(g.dashDir, 19 * dt);
+    const p = 1 - Math.max(0, g.dashT) / ROLL_T;
+    g.pos.addScaledVector(g.dashDir, (ROLL_SPEED[0] + (ROLL_SPEED[1] - ROLL_SPEED[0]) * p) * dt);
     if (Math.random() < 0.6) fx.burst({ x: g.pos.x, y: 0.1, z: g.pos.z }, COLORS.sandDark, 2, 2, 1.5);
   } else {
-    const tx = inp.mx * g.speed, tz = inp.mz * g.speed;
+    const sp = g.speed * (g.blockT >= 0 ? BLOCK.move : 1);
+    const tx = inp.mx * sp, tz = inp.mz * sp;
     const k = 1 - Math.exp(-12 * dt);
     g.vel.x += (tx - g.vel.x) * k;
     g.vel.z += (tz - g.vel.z) * k;
     g.pos.addScaledVector(g.vel, dt);
-    if ((inp.mx || inp.mz) && g.attackT <= 0) g.facing = turn(g.facing, Math.atan2(inp.mx, inp.mz), Math.min(1, dt * 14));
+    // 格擋時轉身比較慢，盾面（劍）才不會亂轉
+    if ((inp.mx || inp.mz) && g.attackT <= 0) g.facing = turn(g.facing, Math.atan2(inp.mx, inp.mz), Math.min(1, dt * (g.blockT >= 0 ? 4 : 14)));
   }
 
   if (inp.dash && g.dashCd <= 0) {
-    g.dashT = 0.16;
+    g.dashT = ROLL_T;
     g.dashCd = g.dashCdMax;
-    g.invuln = Math.max(g.invuln, 0.24);
+    g.invuln = Math.max(g.invuln, ROLL_T + 0.05);
+    g.blockT = -1;
     if (inp.mx || inp.mz) g.dashDir.set(inp.mx, 0, inp.mz);
     else g.dashDir.set(Math.sin(g.facing), 0, Math.cos(g.facing));
     g.facing = Math.atan2(g.dashDir.x, g.dashDir.z);
-    g.attackT = 0; // 衝刺會取消揮劍
-    g.anim?.play('Roll', { once: true, length: 0.34, restart: true });
+    g.attackT = 0; // 翻滾會取消揮劍
+    g.anim?.play('Roll', { once: true, length: ROLL_T, restart: true, fade: 0.05 });
   }
 
-  if (inp.attack && g.attackCd <= 0 && g.dashT <= 0) {
+  // 格擋：按住；翻滾或揮劍中不能舉劍
+  const canBlock = inp.block && g.dashT <= 0 && g.attackT <= 0;
+  if (canBlock) {
+    if (g.blockT < 0) {
+      g.blockT = 0;
+      // 舉劍那一刻直接轉向按住的方向，之後才慢慢轉
+      if (inp.mx || inp.mz) g.facing = Math.atan2(inp.mx, inp.mz);
+      if (g.anim) { g.anim.lock = 0; g.anim.play('Block', { fade: 0.08 }); }
+    } else g.blockT += dt;
+  } else if (g.blockT >= 0) {
+    g.blockT = -1;
+    if (g.anim) g.anim.lock = 0;
+  }
+
+  if (inp.attack && g.attackCd <= 0 && g.dashT <= 0 && g.blockT < 0) {
     // 有模型時整段揮劍動畫要播完，攻速升級會讓動作變快而不是被打斷
     g.attackLen = g.anim ? Math.min(SLASH_LEN, state.team.attackCd) : 0.22;
     g.attackT = g.attackLen;
@@ -252,7 +308,8 @@ function updateGladiator(g, inp, dt) {
   const spd = Math.hypot(g.vel.x, g.vel.z);
   const moving = spd > 0.5;
   g.walk += dt * (moving ? 12 : 0);
-  if (g.anim) {
+  if (g.anim && g.blockT >= 0) g.anim.loop('Block');
+  else if (g.anim) {
     if (moving) g.anim.loop('Run', Math.max(0.6, spd / 6));
     else g.anim.loop('Idle');
   }
@@ -395,6 +452,7 @@ function updateEnemy(e, dt) {
       else if (e.type !== 'boar' && dist < s.range + (e.type === 'lion' ? 0.4 : 0)) {
         e.state = 'windup';
         e.t = s.windup;
+        e.aiReact = rand(0.08, 0.32); // AI 夥伴看到預備動作後多久才舉劍
         if (e.ring) e.ring.visible = true;
         e.anim?.play(A.attack, { once: true, length: s.windup + 0.35, restart: true });
       }
@@ -417,14 +475,14 @@ function updateEnemy(e, dt) {
         if (e.parts.arm) e.parts.arm.rotation.x = 0.6;
         shake.add(0.7);
         fx.burst({ x: e.pos.x, y: 0.1, z: e.pos.z }, COLORS.sandDark, 40, 9, 3);
-        for (const g of glads) if (distXZ(g.pos, e.pos) < s.slamR) hurtGladiator(g, s.dmg, e.pos, 12);
+        for (const g of glads) if (distXZ(g.pos, e.pos) < s.slamR) hurtGladiator(g, s.dmg, e.pos, 12, e);
       } else {
         if (e.parts.head) e.parts.head.rotation.x = 0.2;
         if (e.type === 'wolf') e.knock.add(new V3(Math.sin(e.facing), 0, Math.cos(e.facing)).multiplyScalar(7));
         for (const g of glads) {
           if (distXZ(g.pos, e.pos) > s.range + s.radius * 0.4 + 0.5) continue;
           if (Math.abs(wrapAngle(angleTo(e.pos, g.pos) - e.facing)) > 1.1) continue;
-          hurtGladiator(g, s.dmg, e.pos, e.type === 'lion' ? 10 : 6);
+          hurtGladiator(g, s.dmg, e.pos, e.type === 'lion' ? 10 : 6, e);
         }
       }
       e.state = 'chase';
@@ -454,7 +512,7 @@ function updateEnemy(e, dt) {
       if (e.hitSet.has(g) || g.downed) continue;
       if (distXZ(g.pos, e.pos) < s.radius + 0.6) {
         e.hitSet.add(g);
-        hurtGladiator(g, s.dmg, e.pos, 13);
+        hurtGladiator(g, s.dmg, e.pos, 13, e);
       }
     }
     if (Math.hypot(e.pos.x, e.pos.z) > ARENA_R - s.radius - 0.2) {
@@ -510,7 +568,7 @@ function tether() {
   let wa = 0.5, wb = 0.5;
   if (a.downed && !b.downed) { wa = 1; wb = 0; }   // 倒地的人被拖著走
   if (b.downed && !a.downed) { wa = 0; wb = 1; }
-  if (a.dashT > 0 && !b.dashT && !b.downed) { wa = 0.25; wb = 0.75; } // 衝刺的人拉得動隊友
+  if (a.dashT > 0 && !b.dashT && !b.downed) { wa = 0.25; wb = 0.75; } // 翻滾的人拉得動隊友
   if (b.dashT > 0 && !a.dashT && !a.downed) { wa = 0.75; wb = 0.25; }
   a.pos.x += nx * ex * wa; a.pos.z += nz * ex * wa;
   b.pos.x -= nx * ex * wb; b.pos.z -= nz * ex * wb;
@@ -556,7 +614,12 @@ function revives(dt) {
 
 /* ---------- AI 夥伴（單人模式） ---------- */
 function aiInput(me, leader, dt) {
-  const inp = { mx: 0, mz: 0, attack: false, dash: false };
+  const inp = { mx: 0, mz: 0, attack: false, dash: false, block: false };
+  // 面向某隻野獸舉劍格擋（移動方向就是格擋面向）
+  const guard = (e) => {
+    const dx = e.pos.x - me.pos.x, dz = e.pos.z - me.pos.z, d = Math.hypot(dx, dz) || 1;
+    return { mx: dx / d, mz: dz / d, attack: false, dash: false, block: true };
+  };
   const moveTo = (x, z, slow = 0.6) => {
     const dx = x - me.pos.x, dz = z - me.pos.z, d = Math.hypot(dx, dz);
     if (d > slow) { inp.mx = dx / d; inp.mz = dz / d; }
@@ -569,8 +632,9 @@ function aiInput(me, leader, dt) {
     const along = rx * e.dir.x + rz * e.dir.z;
     const side = rx * e.dir.z - rz * e.dir.x;
     if (along > 0 && along < 11 && Math.abs(side) < e.s.radius + 1.2) {
+      if (me.dashCd > 0) return guard(e); // 翻滾還沒好就舉劍硬擋
       const sgn = side >= 0 ? 1 : -1;
-      return { mx: e.dir.z * sgn, mz: -e.dir.x * sgn, attack: false, dash: me.dashCd <= 0 };
+      return { mx: e.dir.z * sgn, mz: -e.dir.x * sgn, attack: false, dash: true, block: false };
     }
   }
 
@@ -586,8 +650,13 @@ function aiInput(me, leader, dt) {
     const brute = alive.find((e) => e.type === 'brute' && e.state === 'windup' && distXZ(e.pos, me.pos) < e.s.slamR + 0.5);
     if (brute && me.dashCd <= 0) {
       const d = new V3(me.pos.x - brute.pos.x, 0, me.pos.z - brute.pos.z).normalize();
-      return { mx: d.x, mz: d.z, attack: false, dash: true };
+      return { mx: d.x, mz: d.z, attack: false, dash: true, block: false };
     }
+    // 野狼、魔王正在預備攻擊自己：舉劍格擋
+    const threat = alive.find((e) => (e.type === 'wolf' || e.type === 'lion') && e.state === 'windup' &&
+      distXZ(e.pos, me.pos) < e.s.range + e.s.radius + 0.6 && nearestGladiator(e.pos) === me &&
+      e.s.windup - e.t > e.aiReact);
+    if (threat) return guard(threat);
     if (near) inp.attack = true;
   } else {
     moveTo(leader.pos.x + 2.2, leader.pos.z + 1.2, 1.5);
@@ -601,7 +670,7 @@ function startRun(duo) {
   state.team = { ...BASE_TEAM };
   state.fight = 0;
   state.time = 0;
-  state.stats = { kills: 0, chainKills: 0, chainHits: 0, taken: 0, downs: 0 };
+  state.stats = { kills: 0, chainKills: 0, chainHits: 0, taken: 0, downs: 0, parries: 0 };
   for (const g of glads) { g.hp = state.team.maxHp; g.injuries = []; }
   $('p2-label').textContent = duo ? 'P2' : 'P2 · AI';
   startFight(0);
@@ -684,6 +753,7 @@ function endRun(won) {
     ['鎖鏈擊倒', s.chainKills],
     ['承受傷害', Math.round(s.taken)],
     ['倒地次數', s.downs],
+    ['完美格擋', s.parries],
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   if (won) for (const g of glads) if (g.anim) { g.anim.lock = 0; g.anim.play('Victory', { fade: 0.2 }); }
   setMode(won ? 'win' : 'over');
@@ -799,6 +869,7 @@ function syncMeshes(dt) {
   const animDt = state.mode === 'paused' ? 0 : dt;
   for (const g of glads) {
     g.anim?.update(animDt);
+    if (g.grip) { const c = g.anim.cur; g.grip(g.anim.name, c ? c.time / c.getClip().duration : 0, animDt); }
     if (g.anim) g.mesh.position.set(g.pos.x, 0, g.pos.z);
     else g.mesh.position.set(g.pos.x, g.downed ? 0.3 : Math.abs(Math.sin(g.walk)) * 0.08, g.pos.z);
     g.mesh.rotation.y = g.facing;
