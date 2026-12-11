@@ -105,6 +105,7 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; margin-right:
   .card { min-height: 0; }
   .stats { grid-template-columns: 1fr 1fr; }
   .players { width: 190px; left: 10px; top: 10px; }
+  .players.many { width: 300px; }
   .slots { grid-template-columns: 1fr; }
   .fightinfo { right: 10px; top: 10px; }
   .panel { padding: 22px; }
@@ -127,3 +128,10 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; margin-right:
 .slots li.me { border-color: var(--pc); }
 .slots li.off { opacity: .45; }
 .small { font-size: 13px; line-height: 1.6; }
+
+/* 人多時（5 人以上）：血條卡片改成兩欄的小卡 */
+.players.many { width: 400px; grid-template-columns: 1fr 1fr; gap: 6px; }
+.players.many .pcard { padding: 6px 9px; border-radius: 10px; }
+.players.many .prow { font-size: 12px; margin-bottom: 4px; }
+.players.many .bar { height: 7px; }
+.players.many .inj span { font-size: 11px; padding: 0 6px; }

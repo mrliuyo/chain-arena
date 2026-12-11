@@ -12,18 +12,22 @@ export const COLORS = {
   stoneLight: 0x3a3a3a,
   p1: 0xf5f5f5,
   p2: 0x8c8c8c,
-  p3: 0xd9a55b,
-  p4: 0x6fa8c9,
   metal: 0xb8b8b8,
   danger: 0xe5484d,
 };
 
-// 四人（兩組）時的難度：野獸數量、同時在場上限、血量倍率
-export const FOUR_P = {
-  count: 1.7,
-  maxAlive: 11,
-  hp: { wolf: 1, boar: 1.15, brute: 1.35, lion: 1.7 },
+// 玩家顏色（腳下的圈、血條）：P1～P10
+export const PLAYER_COLORS = [0xf5f5f5, 0x8c8c8c, 0xd9a55b, 0x6fa8c9, 0xb48ad0, 0x7fbf8e, 0xe08a5f, 0x5fc4b8, 0xd98cb3, 0xa8b85c];
+
+// 人數越多野獸越多：每多一組（2 人）增加多少
+export const PER_PAIR = {
+  count: 0.7,       // 野獸數量 +70%
+  maxAlive: 4,      // 同時在場上限 +4 隻
+  spawnGap: 0.3,    // 出場速度 +30%
+  roarWolves: 2,    // 魔王怒吼多叫 2 隻狼
+  hp: { wolf: 0, boar: 0.15, brute: 0.35, lion: 0.7 }, // 血量倍率增加
 };
+export const MAX_ALIVE_CAP = 24; // 同時在場最多幾隻（再多電腦會跑不動）
 
 // 六場戰鬥：[野獸種類, 數量]
 export const BATTLES = [

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA_R, MAX_ALIVE, SPAWN_GAP, HEAL_BETWEEN, COLORS, BATTLES, ENEMIES, BASE_TEAM, UPGRADES, CURE, INJURIES, ANIM, SLASH_LEN, SLASH_HIT, ROLL_T, ROLL_SPEED, BLOCK, FOUR_P } from './config.js';
+import { ARENA_R, MAX_ALIVE, SPAWN_GAP, HEAL_BETWEEN, COLORS, BATTLES, ENEMIES, BASE_TEAM, UPGRADES, CURE, INJURIES, ANIM, SLASH_LEN, SLASH_HIT, ROLL_T, ROLL_SPEED, BLOCK, PLAYER_COLORS, PER_PAIR, MAX_ALIVE_CAP } from './config.js';
 import { makeGladiator, makeEnemy, makeArena, makeTelegraphs } from './models.js';
 import { loadAssets, assetsReady, instance, armWithSword } from './assets.js';
 import { Chain } from './chain.js';
@@ -63,7 +63,7 @@ for (const id of MENU_BTNS) $(id).disabled = false;
 
 const arena = makeArena(scene);
 const tele = makeTelegraphs(scene);
-const chains = [new Chain(scene), new Chain(scene)]; // 第一組、第二組各一條
+const chains = Array.from({ length: MAX_PLAYERS / 2 }, () => new Chain(scene)); // 每組一條鎖鏈
 const fx = new Particles(scene);
 const shake = new Shake();
 
@@ -86,9 +86,12 @@ const net = {
   ents: new Map(),   // 客人：野獸編號 → 野獸
   aCount: 0, dCount: 0, lastSent: '', inT: 0, lastSnap: 0,
   ai: new Set(),     // 由 AI 代打的座位
+  gap: 1 / 30,       // 客人：房主送狀態的平均間隔
 };
-const SNAP_RATE = 1 / 30; // 房主每秒送 30 次狀態
-const DELAY = 0.07;       // 客人落後播放的時間，讓畫面平順
+// 房主每秒送 30 次狀態；人多時降到 20 次，房主的上傳頻寬才夠
+const snapRate = () => (net.seatOf.size > 3 ? 1 / 20 : 1 / 30);
+// 客人落後播放的時間（約兩次狀態的間隔），讓畫面平順
+const delay = () => Math.min(0.15, Math.max(0.06, net.gap * 2));
 
 // 房主：把畫面效果記下來一起送給客人
 const emit = (ev) => { if (net.role === 'host') net.events.push(ev); };
@@ -149,7 +152,16 @@ const state = {
 };
 
 /* ---------- 角鬥士 ---------- */
-const PCOLORS = [COLORS.p1, COLORS.p2, COLORS.p3, COLORS.p4];
+const PCOLORS = PLAYER_COLORS;
+const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
+// 血條卡片：依最多人數產生
+$('players').innerHTML = PCOLORS.map((c, i) => `
+  <div class="pcard" id="p${i + 1}" style="--pc:${hex(c)}" hidden>
+    <div class="prow"><b id="p${i + 1}-label">P${i + 1}</b><span id="p${i + 1}-num"></span></div>
+    <div class="bar"><i id="p${i + 1}-hp"></i></div>
+    <div class="dashbar"><i id="p${i + 1}-dash"></i></div>
+    <div class="inj" id="p${i + 1}-inj"></div>
+  </div>`).join('');
 class Gladiator {
   constructor(idx, color) {
     if (assetsReady) {
@@ -202,17 +214,18 @@ class Gladiator {
   get swordDmg() { return state.team.swordDmg * (this.has('arm') ? 0.75 : 1); }
   get dashCdMax() { return state.team.dashCd * (this.has('shaken') ? 1.5 : 1); }
 }
-const glads = [0, 1, 2, 3].map((i) => new Gladiator(i, PCOLORS[i]));
-let squad = glads.slice(0, 2); // 這一局上場的角鬥士（2 或 4 人）
-const partnerOf = (g) => glads[g.idx ^ 1]; // P1-P2 一組、P3-P4 一組
-const pairs = () => (squad.length > 2 ? [[glads[0], glads[1]], [glads[2], glads[3]]] : [[glads[0], glads[1]]]);
-const four = () => squad.length > 2;
+const glads = PCOLORS.map((c, i) => new Gladiator(i, c));
+let squad = glads.slice(0, 2); // 這一局上場的角鬥士（2～10 人，一定是雙數）
+const partnerOf = (g) => glads[g.idx ^ 1]; // P1-P2、P3-P4、P5-P6… 兩兩一組
+const pairs = () => Array.from({ length: squad.length / 2 }, (_, k) => [glads[2 * k], glads[2 * k + 1]]);
+const extra = () => squad.length / 2 - 1; // 比一組多出幾組（難度用）
 
 function setSquad(n, ctrls) {
   squad = glads.slice(0, n);
   glads.forEach((g, i) => { g.ctrl = ctrls?.[i] ?? 'ai'; g.mesh.visible = i < n; });
-  chains[1].links.visible = n > 2;
-  for (let i = 0; i < 4; i++) $(`p${i + 1}`).hidden = i >= n;
+  chains.forEach((c, k) => { c.links.visible = k < n / 2; });
+  glads.forEach((g, i) => { $(`p${i + 1}`).hidden = i >= n; });
+  $('players').classList.toggle('many', n > 4);
   updateLabels();
 }
 
@@ -405,7 +418,7 @@ class Enemy {
     }
     this.pos = at.clone();
     this.knock = new V3();
-    this.maxHp = this.s.hp * (four() ? FOUR_P.hp[type] : 1);
+    this.maxHp = this.s.hp * (1 + PER_PAIR.hp[type] * extra());
     this.hp = this.maxHp;
     this.state = 'chase';
     this.t = 0;
@@ -471,7 +484,7 @@ function damageEnemy(e, dmg, dir, knock, source) {
   }
 }
 
-const maxAlive = () => (four() ? FOUR_P.maxAlive : MAX_ALIVE);
+const maxAlive = () => Math.min(MAX_ALIVE_CAP, MAX_ALIVE + PER_PAIR.maxAlive * extra());
 
 function spawn(type, near) {
   const gate = near || arena.gates[Math.floor(Math.random() * arena.gates.length)];
@@ -762,10 +775,10 @@ function startRun(kind = state.kind) {
   if (kind === 'solo') setSquad(2, ['key1', 'ai']);
   else if (kind === 'duo') setSquad(2, ['key1', 'key2']);
   else {
-    // 線上：依加入順序排座位；3～4 人時分成兩組，空位由 AI 補上
+    // 線上：依加入順序排座位；兩人一組，單數時最後一組由 AI 補上
     const guests = net.room.slots().sort((a, b) => a - b);
     net.seatOf = new Map(guests.map((slot, i) => [slot, i + 1]));
-    const n = guests.length >= 2 ? 4 : 2;
+    const n = seatsFor(guests.length + 1);
     const ctrls = Array.from({ length: n }, (_, i) => (i === 0 ? 'key1' : i <= guests.length ? 'net' : 'ai'));
     net.inputs = {}; net.used = {}; net.lastIn = {};
     for (let i = 1; i < n; i++) net.lastIn[i] = performance.now();
@@ -789,12 +802,23 @@ function clearEnemies() {
   net.ents.clear();
 }
 
-const START_POS = [[-2.5, 3], [2.5, 3], [-2.5, -3], [2.5, -3]];
+const seatsFor = (humans) => Math.min(MAX_PLAYERS, Math.max(2, humans + (humans % 2)));
+
+// 開場位置：一組時站在中間；多組時每組平均排在一個圓上，兩人並肩站
+function startPos(k, n) {
+  const pair = k >> 1, side = k % 2 ? 1 : -1, groups = n / 2;
+  if (groups === 1) return [side * 2.5, 3];
+  if (groups === 2) return [side * 2.5, pair ? -3 : 3];
+  const a = (pair / groups) * Math.PI * 2, r = 3 + groups * 0.9;
+  const cx = Math.sin(a) * r, cz = Math.cos(a) * r;
+  return [cx + Math.cos(a) * side * 2.5, cz - Math.sin(a) * side * 2.5];
+}
+
 function startFight(i) {
   clearEnemies();
   state.fight = i;
   const b = BATTLES[i];
-  const mult = four() ? FOUR_P.count : 1;
+  const mult = 1 + PER_PAIR.count * extra();
   const list = b.spawns.flatMap(([t, n]) => Array(t === 'lion' ? n : Math.round(n * mult)).fill(t));
   for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [list[k], list[j]] = [list[j], list[k]]; }
   state.queue = list;
@@ -802,7 +826,7 @@ function startFight(i) {
   state.clearT = -1;
   state.overT = -1;
   state.roarT = 9;
-  squad.forEach((g, k) => g.reset(...START_POS[k]));
+  squad.forEach((g, k) => g.reset(...startPos(k, squad.length)));
   for (const g of squad) { g.mesh.rotation.z = 0; if (g.anim) { g.anim.lock = 0; g.anim.play('Idle', { fade: 0 }); } }
   for (const [k, [a, b2]] of pairs().entries()) { chains[k].length = state.team.chainLen; chains[k].reset(a.pos, b2.pos); }
   show(null);
@@ -970,17 +994,18 @@ function lobbyView({ code, seats, you, host }) {
   $('btn-start').hidden = !host;
   const humans = seats.filter((s) => s !== 'empty').length;
   $('btn-start').disabled = humans < 2;
-  const split = humans >= 3;
+  const n = seatsFor(humans);
   $('lobby-slots').innerHTML = seats
     .map((s, i) => {
-      const who = s === 'host' ? '房主' : s === 'guest' ? '玩家' : split ? 'AI 補位' : '等待加入…';
-      const team = i < 2 ? '第一組' : '第二組';
-      const off = s === 'empty' && !split;
-      return `<li class="${off ? 'off' : ''}${i === you ? ' me' : ''}" style="--pc:#${PCOLORS[i].toString(16).padStart(6, '0')}"><i></i><b>P${i + 1}</b><span>${who}${i === you ? '（你）' : ''}</span><em>${team}</em></li>`;
+      const inGame = i < n;
+      const who = s === 'host' ? '房主' : s === 'guest' ? '玩家' : inGame ? 'AI 補位' : '等待加入…';
+      const off = s === 'empty' && !inGame;
+      return `<li class="${off ? 'off' : ''}${i === you ? ' me' : ''}" style="--pc:${hex(PCOLORS[i])}"><i></i><b>P${i + 1}</b><span>${who}${i === you ? '（你）' : ''}</span><em>第 ${(i >> 1) + 1} 組</em></li>`;
     })
     .join('');
   $('lobby-status').textContent = host
-    ? humans < 2 ? '把房號或邀請連結傳給朋友，至少 2 人才能開始。' : `${humans} 人${humans >= 3 ? '，分成兩組' : ''}，可以開始了。`
+    ? humans < 2 ? '把房號或邀請連結傳給朋友，至少 2 人才能開始。'
+      : `${humans} 人，分成 ${n / 2} 組${humans % 2 ? '（最後一組由 AI 補一位）' : ''}，可以開始了。`
     : '等房主開始遊戲…';
 }
 
@@ -1143,7 +1168,7 @@ function hostTick(dt) {
   if (state.mode === 'lobby' || state.mode === 'title') { net.events = []; return; }
   net.sendT -= dt;
   if (net.sendT <= 0) {
-    net.sendT = SNAP_RATE;
+    net.sendT = snapRate();
     net.room.broadcast(packState());
   }
   // 太久沒收到按鍵：當作離線
@@ -1162,8 +1187,9 @@ function guestMessage(msg) {
     msg.em = new Map(msg.e.map((x) => [x[0], x]));
     const last = net.buf[net.buf.length - 1];
     if (last && msg.ht < last.ht) net.buf = []; // 房主重新整理過：重來
+    if (last && msg.ht > last.ht) net.gap += (Math.min(0.2, msg.ht - last.ht) - net.gap) * 0.1;
     net.buf.push(msg);
-    if (net.buf.length === 1) net.rt = msg.ht - DELAY;
+    if (net.buf.length === 1) net.rt = msg.ht - delay();
   }
 }
 
@@ -1290,7 +1316,7 @@ function guestTick(dt) {
   net.rt += dt;
   const newest = b[b.length - 1].ht;
   if (net.rt > newest) net.rt = newest;
-  if (net.rt < newest - 0.4) net.rt = newest - DELAY; // 落後太多就跳過去
+  if (net.rt < newest - 0.4) net.rt = newest - delay(); // 落後太多就跳過去
   for (const s of b) if (!s.done && s.ht <= net.rt) { applyDiscrete(s); s.done = true; }
   while (b.length > 1 && b[1].ht <= net.rt) b.shift();
   const A = b[0], B = b[1];
@@ -1343,7 +1369,7 @@ function update(dt) {
       if (type === 'lion') banner('魔王登場！', 2);
       if (type === 'brute' && !enemies.some((x) => x !== e && x.type === 'brute')) banner('巨人：看到紅圈就閃開', 2.2);
       if (type === 'boar' && state.fight === 1) banner('蠻牛：會沿紅線衝刺，撞牆會暈', 2.4);
-      state.spawnT = SPAWN_GAP * (four() ? 0.75 : 1);
+      state.spawnT = SPAWN_GAP / (1 + PER_PAIR.spawnGap * extra());
     }
   }
 
@@ -1356,7 +1382,7 @@ function update(dt) {
       shake.add(0.8);
       banner('魔王怒吼，野狼來了！', 1.6);
       const alive = enemies.filter((e) => !e.dead).length;
-      for (let k = 0; k < Math.min(four() ? 4 : 2, maxAlive() - alive); k++) spawn('wolf');
+      for (let k = 0; k < Math.min(2 + PER_PAIR.roarWolves * extra(), maxAlive() - alive); k++) spawn('wolf');
     }
   }
 
@@ -1453,7 +1479,9 @@ function updateCamera(dt) {
     const target = new V3();
     for (const g of squad) target.add(g.pos);
     target.multiplyScalar(1 / squad.length);
-    const sep = Math.max(...squad.map((g) => distXZ(g.pos, target))) * 2;
+    const sep = Math.min(34, Math.max(...squad.map((g) => distXZ(g.pos, target))) * 2);
+    scene.fog.near = 38 + sep * 0.8; // 人散得很開、鏡頭拉遠時，霧也往後退
+    scene.fog.far = 80 + sep;
     const want = new V3(target.x, 17 + sep * 0.55, target.z + 12 + sep * 0.45);
     camera.position.lerp(want, k);
     camLook.lerp(target, k);
@@ -1464,8 +1492,9 @@ function updateCamera(dt) {
 }
 
 /* ---------- 主迴圈 ---------- */
+// 遊戲邏輯一格
 let last = performance.now();
-function tick(now, draw) {
+function step(now) {
   const dt = Math.min(0.033, Math.max(0, now - last) / 1000);
   last = now;
   if (net.role === 'guest') guestTick(dt);
@@ -1480,17 +1509,22 @@ function tick(now, draw) {
   if (state.mode !== 'paused') fx.update(dt);
   syncMeshes(dt);
   if (state.mode !== 'title' && state.mode !== 'lobby') syncHud(dt);
-  if (!draw) return;
-  updateCamera(dt);
-  renderer.render(scene, camera);
 }
+// 畫面：本機遊戲跟著螢幕更新跑邏輯；線上遊戲的邏輯改由背景計時器推進（見下面），這裡只負責畫
+let lastDraw = performance.now();
 function frame(now) {
-  if (!document.hidden) tick(now, true);
+  if (!document.hidden) {
+    if (!net.role) step(now);
+    const dt = Math.min(0.05, Math.max(0, now - lastDraw) / 1000);
+    lastDraw = now;
+    updateCamera(dt);
+    renderer.render(scene, camera);
+  }
   requestAnimationFrame(frame);
 }
-// 線上時切到別的分頁，遊戲也要繼續跑（瀏覽器會暫停背景分頁的畫面更新，改用背景計時器推進）
-const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33);'], { type: 'text/javascript' })));
-ticker.onmessage = () => { if (document.hidden && net.role) tick(performance.now(), false); };
+// 線上時用背景計時器固定每秒約 60 次推進遊戲：分頁在背景、視窗被蓋住或畫面更新變慢時，大家的遊戲都不會跟著變慢
+const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 16);'], { type: 'text/javascript' })));
+ticker.onmessage = () => { if (net.role) step(performance.now()); };
 
 // 標題畫面：P1、P2 站在場中央
 function toTitle() {

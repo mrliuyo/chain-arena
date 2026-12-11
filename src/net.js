@@ -5,7 +5,7 @@
 const PEERJS = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm';
 const PREFIX = 'chain-arena-room-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 不用 0/O、1/I 這些容易看錯的字
-export const MAX_PLAYERS = 4;
+export const MAX_PLAYERS = 10;
 
 let PeerClass = null;
 async function loadPeer() {
@@ -45,7 +45,7 @@ export async function hostRoom(handlers) {
     peer.on('connection', (conn) => {
       conn.on('open', () => {
         const slot = freeSlot();
-        const why = slot < 0 ? '房間已滿（最多 4 人）。' : handlers.onJoin?.(slot);
+        const why = slot < 0 ? `房間已滿（最多 ${MAX_PLAYERS} 人）。` : handlers.onJoin?.(slot);
         if (typeof why === 'string') {
           conn.send({ t: 'deny', why });
           setTimeout(() => conn.close(), 300);
