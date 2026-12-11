@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>鎖鏈角鬥場 · Chain Arena</title>
+  <meta name="description" content="兩名角鬥士被鎖鏈綁在一起，在競技場對抗野獸的 3D 網頁遊戲。單人帶 AI 夥伴，或兩人同機合作。" />
+  <meta name="theme-color" content="#0A0A0A" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230A0A0A'/%3E%3Ccircle cx='11' cy='16' r='5' fill='none' stroke='%23F5F5F5' stroke-width='3'/%3E%3Ccircle cx='21' cy='16' r='5' fill='none' stroke='%23F5F5F5' stroke-width='3'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
+</head>
+<body data-mode="title">
+  <canvas id="game" aria-label="遊戲畫面"></canvas>
+
+  <!-- 戰鬥中 HUD -->
+  <div id="hud" aria-live="off">
+    <div class="players">
+      <div class="pcard" id="p1">
+        <div class="prow"><b>P1</b><span id="p1-num"></span></div>
+        <div class="bar"><i id="p1-hp"></i></div>
+        <div class="dashbar"><i id="p1-dash"></i></div>
+        <div class="inj" id="p1-inj"></div>
+      </div>
+      <div class="pcard" id="p2">
+        <div class="prow"><b id="p2-label">P2</b><span id="p2-num"></span></div>
+        <div class="bar"><i id="p2-hp"></i></div>
+        <div class="dashbar"><i id="p2-dash"></i></div>
+        <div class="inj" id="p2-inj"></div>
+      </div>
+    </div>
+    <div class="fightinfo"><span id="fight"></span><span id="left"></span></div>
+    <div id="boss" hidden><span>獅王</span><div class="bar boss"><i id="boss-hp"></i></div></div>
+  </div>
+  <div id="banner" role="status"></div>
+
+  <!-- 標題 -->
+  <section class="screen" id="title">
+    <div class="panel wide">
+      <p class="eyebrow">合作 · 3D · 網頁遊戲</p>
+      <h1>鎖鏈角鬥場</h1>
+      <p class="lead">兩名角鬥士被一條鐵鏈綁在一起。<br />拉直鎖鏈甩過野獸、扶起倒下的隊友，撐過六場戰鬥。</p>
+      <div class="actions">
+        <button class="btn primary" id="btn-solo"><span class="key">1</span>單人（AI 夥伴）</button>
+        <button class="btn" id="btn-duo"><span class="key">2</span>雙人同機</button>
+      </div>
+      <div class="controls">
+        <div>
+          <h2>P1</h2>
+          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動</p>
+          <p><kbd>F</kbd> / <kbd>Space</kbd> 揮劍</p>
+          <p><kbd>G</kbd> / <kbd>Shift</kbd> 衝刺</p>
+          <p class="muted">單人時也能用方向鍵、<kbd>J</kbd> 揮劍、<kbd>K</kbd> 衝刺</p>
+        </div>
+        <div>
+          <h2>P2（雙人）</h2>
+          <p><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> 移動</p>
+          <p><kbd>Enter</kbd> / <kbd>K</kbd> 揮劍</p>
+          <p><kbd>右 Shift</kbd> / <kbd>L</kbd> 衝刺</p>
+        </div>
+        <div>
+          <h2>訣竅</h2>
+          <p>鎖鏈拉直時快速移動或衝刺，甩過去的鏈子會打傷野獸。</p>
+          <p>隊友倒下會被鏈子拖著走，站在旁邊 2 秒就能扶起來；倒下過的人戰後會帶傷。</p>
+          <p><kbd>Esc</kbd> 暫停</p>
+        </div>
+      </div>
+      <p class="note" id="touch-note" hidden>這個遊戲需要鍵盤，請用電腦遊玩。</p>
+    </div>
+  </section>
+
+  <!-- 升級 -->
+  <section class="screen" id="upgrade" hidden>
+    <div class="panel">
+      <h2 class="big" id="up-title"></h2>
+      <ul class="notes" id="up-notes"></ul>
+      <p class="muted">選一個強化（按 1 / 2 / 3）</p>
+      <div class="cards" id="up-cards"></div>
+    </div>
+  </section>
+
+  <!-- 暫停 -->
+  <section class="screen" id="pause" hidden>
+    <div class="panel narrow">
+      <h2 class="big">暫停</h2>
+      <div class="actions col">
+        <button class="btn primary" id="btn-resume">繼續（Esc）</button>
+        <button class="btn" id="btn-quit">回到標題</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 結算 -->
+  <section class="screen" id="end" hidden>
+    <div class="panel">
+      <h2 class="big" id="end-title"></h2>
+      <p class="lead" id="end-sub"></p>
+      <dl class="stats" id="end-stats"></dl>
+      <div class="actions">
+        <button class="btn primary" id="btn-again">再來一次（R）</button>
+        <button class="btn" id="btn-title">回到標題</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

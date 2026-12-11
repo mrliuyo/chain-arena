@@ -1,0 +1,67 @@
+// 遊戲數值都在這裡，調平衡只要改這個檔案。
+
+export const ARENA_R = 17;          // 競技場半徑（公尺）
+export const MAX_ALIVE = 7;         // 場上同時最多幾隻野獸
+export const SPAWN_GAP = 1.1;       // 野獸出場間隔（秒）
+export const HEAL_BETWEEN = 0.3;    // 每場結束回復最大 HP 的比例
+
+export const COLORS = {
+  sand: 0xc8b28a,
+  sandDark: 0xa8916a,
+  stone: 0x2a2a2a,
+  stoneLight: 0x3a3a3a,
+  p1: 0xf5f5f5,
+  p2: 0x8c8c8c,
+  metal: 0xb8b8b8,
+  danger: 0xe5484d,
+};
+
+// 六場戰鬥：[野獸種類, 數量]
+export const BATTLES = [
+  { name: '暖身', spawns: [['wolf', 4]] },
+  { name: '狼群', spawns: [['wolf', 6], ['boar', 1]] },
+  { name: '衝撞', spawns: [['boar', 3], ['wolf', 3]] },
+  { name: '巨人', spawns: [['brute', 1], ['wolf', 5]] },
+  { name: '圍攻', spawns: [['brute', 2], ['boar', 2], ['wolf', 4]] },
+  { name: '獅王', spawns: [['lion', 1]] },
+];
+
+export const ENEMIES = {
+  wolf:  { name: '野狼', hp: 34,  speed: 5.2, radius: 0.55, dmg: 10,  range: 1.4, windup: 0.35, cd: 1.1, mass: 1 },
+  boar:  { name: '野豬', hp: 80,  speed: 2.8, radius: 0.8,  dmg: 22, range: 9,   windup: 0.8,  cd: 2.4, mass: 2, chargeSpeed: 14 },
+  brute: { name: '巨人', hp: 220, speed: 1.9, radius: 1.1,  dmg: 30, range: 2.6, windup: 1.0,  cd: 2.2, mass: 5, slamR: 3.2 },
+  lion:  { name: '獅王', hp: 1200, speed: 3.6, radius: 1.3,  dmg: 24, range: 2.6, windup: 0.45, cd: 1.1, mass: 6, chargeSpeed: 16 },
+};
+
+export const BASE_TEAM = {
+  maxHp: 100,
+  swordDmg: 14,
+  attackCd: 0.45,
+  dashCd: 1.2,
+  chainLen: 7,
+  chainDmg: 1,
+  lifesteal: 0,
+  moveSpeed: 6.2,
+};
+
+// 升級：每場結束三選一（隊伍共用）
+export const UPGRADES = [
+  { id: 'sword',   name: '磨利的劍',   desc: '劍傷害 +25%',              apply: (t) => (t.swordDmg *= 1.25) },
+  { id: 'speed',   name: '快手',       desc: '攻擊速度 +20%',            apply: (t) => (t.attackCd /= 1.2) },
+  { id: 'heavy',   name: '加重鏈環',   desc: '鎖鏈傷害 +40%',            apply: (t) => (t.chainDmg *= 1.4) },
+  { id: 'long',    name: '更長的鎖鏈', desc: '鎖鏈長度 +1.5 公尺',       apply: (t) => (t.chainLen += 1.5) },
+  { id: 'vital',   name: '強健',       desc: '最大 HP +20，並回滿這 20', apply: (t, g) => { t.maxHp += 20; g.forEach((x) => (x.hp += 20)); } },
+  { id: 'dash',    name: '靈巧',       desc: '衝刺冷卻 -25%',            apply: (t) => (t.dashCd *= 0.75) },
+  { id: 'leech',   name: '嗜血鎖鏈',   desc: '鎖鏈造成傷害的 8% 回復 HP', apply: (t) => (t.lifesteal += 0.08) },
+  { id: 'rest',    name: '包紮休息',   desc: '兩人各回復 50% HP',        apply: (t, g) => g.forEach((x) => (x.hp = Math.min(t.maxHp, x.hp + t.maxHp * 0.5))) },
+  { id: 'fleet',   name: '輕裝',       desc: '移動速度 +12%',            apply: (t) => (t.moveSpeed *= 1.12) },
+];
+
+export const CURE = { id: 'cure', name: '找醫生', desc: '治好兩人身上所有傷勢', apply: (t, g) => g.forEach((x) => (x.injuries = [])) };
+
+// 倒地過的角鬥士，戰後會隨機帶一個傷
+export const INJURIES = [
+  { id: 'limp',   name: '跛腳', desc: '移動 -15%' },
+  { id: 'arm',    name: '臂傷', desc: '劍傷害 -25%' },
+  { id: 'shaken', name: '驚魂', desc: '衝刺冷卻 +50%' },
+];
