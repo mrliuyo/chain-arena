@@ -23,14 +23,14 @@ export const BATTLES = [
   { name: '衝撞', spawns: [['boar', 3], ['wolf', 3]] },
   { name: '巨人', spawns: [['brute', 1], ['wolf', 5]] },
   { name: '圍攻', spawns: [['brute', 2], ['boar', 2], ['wolf', 4]] },
-  { name: '獅王', spawns: [['lion', 1]] },
+  { name: '魔王', spawns: [['lion', 1]] },
 ];
 
 export const ENEMIES = {
   wolf:  { name: '野狼', hp: 34,  speed: 5.2, radius: 0.55, dmg: 10,  range: 1.4, windup: 0.35, cd: 1.1, mass: 1 },
-  boar:  { name: '野豬', hp: 80,  speed: 2.8, radius: 0.8,  dmg: 22, range: 9,   windup: 0.8,  cd: 2.4, mass: 2, chargeSpeed: 14 },
+  boar:  { name: '蠻牛', hp: 80,  speed: 2.8, radius: 0.8,  dmg: 22, range: 9,   windup: 0.8,  cd: 2.4, mass: 2, chargeSpeed: 14 },
   brute: { name: '巨人', hp: 220, speed: 1.9, radius: 1.1,  dmg: 30, range: 2.6, windup: 1.0,  cd: 2.2, mass: 5, slamR: 3.2 },
-  lion:  { name: '獅王', hp: 1200, speed: 3.6, radius: 1.3,  dmg: 24, range: 2.6, windup: 0.45, cd: 1.1, mass: 6, chargeSpeed: 16 },
+  lion:  { name: '魔王', hp: 1200, speed: 3.6, radius: 1.3,  dmg: 24, range: 2.6, windup: 0.45, cd: 1.1, mass: 6, chargeSpeed: 16 },
 };
 
 export const BASE_TEAM = {

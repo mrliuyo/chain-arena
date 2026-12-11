@@ -9,7 +9,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230A0A0A'/%3E%3Ccircle cx='11' cy='16' r='5' fill='none' stroke='%23F5F5F5' stroke-width='3'/%3E%3Ccircle cx='21' cy='16' r='5' fill='none' stroke='%23F5F5F5' stroke-width='3'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="style.css" />
   <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
   </script>
 </head>
 <body data-mode="title">
@@ -32,7 +32,7 @@
       </div>
     </div>
     <div class="fightinfo"><span id="fight"></span><span id="left"></span></div>
-    <div id="boss" hidden><span>獅王</span><div class="bar boss"><i id="boss-hp"></i></div></div>
+    <div id="boss" hidden><span>魔王</span><div class="bar boss"><i id="boss-hp"></i></div></div>
   </div>
   <div id="banner" role="status"></div>
 
@@ -67,6 +67,7 @@
           <p><kbd>Esc</kbd> 暫停</p>
         </div>
       </div>
+      <p class="note" id="load-note" hidden>載入角色模型中…</p>
       <p class="note" id="touch-note" hidden>這個遊戲需要鍵盤，請用電腦遊玩。</p>
     </div>
   </section>

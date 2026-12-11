@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARENA_R, MAX_ALIVE, SPAWN_GAP, HEAL_BETWEEN, COLORS, BATTLES, ENEMIES, BASE_TEAM, UPGRADES, CURE, INJURIES } from './config.js';
 import { makeGladiator, makeEnemy, makeArena, makeTelegraphs } from './models.js';
+import { loadAssets, assetsReady, instance } from './assets.js';
 import { Chain } from './chain.js';
 import { Particles, Shake } from './fx.js';
 
@@ -44,6 +45,17 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+
+// 載入角色模型；失敗時（例如離線）改用基本幾何模型
+$('btn-solo').disabled = $('btn-duo').disabled = true;
+$('load-note').hidden = false;
+try {
+  await loadAssets((p) => { $('load-note').textContent = `載入角色模型中… ${Math.round(p * 100)}%`; });
+} catch (err) {
+  console.warn('模型載入失敗，改用基本模型', err);
+}
+$('load-note').hidden = true;
+$('btn-solo').disabled = $('btn-duo').disabled = false;
 
 const arena = makeArena(scene);
 const tele = makeTelegraphs(scene);
@@ -98,10 +110,39 @@ const state = {
 /* ---------- 角鬥士 ---------- */
 class Gladiator {
   constructor(idx, color) {
-    const m = makeGladiator(color);
-    this.mesh = m.group;
-    this.sword = m.sword;
-    this.mats = m.mats;
+    if (assetsReady) {
+      const m = instance(idx === 0 ? 'knight' : 'viking');
+      this.mesh = m.group;
+      this.mats = m.mats;
+      this.anim = m.anim;
+      // 模型沒有武器，把劍綁在右手
+      const sword = makeGladiator(color).sword;
+      sword.position.set(0, 0, 0);
+      sword.rotation.set(0, 0, 0);
+      const hand = m.bone('FistR') || m.bone('Fist.R'); // GLTFLoader 會拿掉名稱裡的點
+      if (hand) {
+        const holder = new THREE.Group();
+        holder.rotation.set(Math.PI / 2, 0, 0);
+        holder.scale.setScalar(1 / hand.getWorldScale(new V3()).x * 1.1);
+        holder.add(sword);
+        hand.add(holder);
+        sword.traverse((o) => { if (o.isMesh) { o.castShadow = true; this.mats.push(o.material); } });
+      }
+      // 腳下的顏色圈，分辨 P1 / P2
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.62, 0.78, 32),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.03;
+      this.mesh.add(ring);
+      this.sword = null;
+    } else {
+      const m = makeGladiator(color);
+      this.mesh = m.group;
+      this.sword = m.sword;
+      this.mats = m.mats;
+    }
     this.idx = idx;
     this.name = idx === 0 ? 'P1' : 'P2';
     this.pos = new V3();
@@ -136,6 +177,7 @@ function hurtGladiator(g, dmg, from, knock = 6) {
   state.stats.taken += dmg;
   g.flash = 0.15;
   g.invuln = 0.35;
+  if (g.anim && g.attackT <= 0 && g.hp > 0) g.anim.play('RecieveHit', { once: true, length: 0.35, restart: true });
   if (from) {
     const d = new V3(g.pos.x - from.x, 0, g.pos.z - from.z).normalize();
     g.vel.addScaledVector(d, knock);
@@ -148,6 +190,7 @@ function hurtGladiator(g, dmg, from, knock = 6) {
     g.wasDowned = true;
     g.revive = 0;
     state.stats.downs++;
+    g.anim?.play('Death', { once: true, hold: true, length: 0.9 });
     banner(`${g.name} 倒下了！靠近他 2 秒就能扶起來`, 2.2);
   }
 }
@@ -158,10 +201,10 @@ function updateGladiator(g, inp, dt) {
   if (g.downed) {
     g.vel.multiplyScalar(Math.exp(-6 * dt));
     g.pos.addScaledVector(g.vel, dt);
-    g.mesh.rotation.z += (Math.PI / 2 - g.mesh.rotation.z) * Math.min(1, dt * 8);
+    if (!g.anim) g.mesh.rotation.z += (Math.PI / 2 - g.mesh.rotation.z) * Math.min(1, dt * 8);
     return;
   }
-  g.mesh.rotation.z += (0 - g.mesh.rotation.z) * Math.min(1, dt * 8);
+  if (!g.anim) g.mesh.rotation.z += (0 - g.mesh.rotation.z) * Math.min(1, dt * 8);
 
   if (g.dashT > 0) {
     g.dashT -= dt;
@@ -182,6 +225,8 @@ function updateGladiator(g, inp, dt) {
     g.invuln = Math.max(g.invuln, 0.24);
     if (inp.mx || inp.mz) g.dashDir.set(inp.mx, 0, inp.mz);
     else g.dashDir.set(Math.sin(g.facing), 0, Math.cos(g.facing));
+    g.facing = Math.atan2(g.dashDir.x, g.dashDir.z);
+    g.anim?.play('Roll', { once: true, length: 0.34, restart: true });
   }
 
   if (inp.attack && g.attackCd <= 0) {
@@ -190,12 +235,13 @@ function updateGladiator(g, inp, dt) {
     g.swingHit.clear();
     const near = nearestEnemy(g.pos, 3.6);
     if (near) g.facing = angleTo(g.pos, near.pos);
+    g.anim?.play('SwordSlash', { once: true, length: 0.4, restart: true, fade: 0.05 });
   }
 
   if (g.attackT > 0) {
     g.attackT -= dt;
     const p = 1 - Math.max(0, g.attackT) / 0.22;
-    g.sword.rotation.y = 1.4 - p * 2.8;
+    if (g.sword) g.sword.rotation.y = 1.4 - p * 2.8;
     for (const e of enemies) {
       if (e.dead || g.swingHit.has(e)) continue;
       const d = distXZ(g.pos, e.pos);
@@ -206,24 +252,47 @@ function updateGladiator(g, inp, dt) {
       damageEnemy(e, g.swordDmg, dir, 7, 'sword');
     }
   } else {
-    g.sword.rotation.y += (0.5 - g.sword.rotation.y) * Math.min(1, dt * 10);
+    if (g.sword) g.sword.rotation.y += (0.5 - g.sword.rotation.y) * Math.min(1, dt * 10);
   }
 
-  const moving = Math.hypot(g.vel.x, g.vel.z) > 0.5;
+  const spd = Math.hypot(g.vel.x, g.vel.z);
+  const moving = spd > 0.5;
   g.walk += dt * (moving ? 12 : 0);
+  if (g.anim) {
+    if (moving) g.anim.loop('Run', Math.max(0.6, spd / 6));
+    else g.anim.loop('Idle');
+  }
 }
 
 /* ---------- 野獸 ---------- */
 let enemies = [];
+let corpses = []; // 播完死亡動畫才移除
+
+// 各野獸要用的動畫（名稱來自模型檔）
+const ANIM = {
+  wolf:  { move: 'Gallop', moveRate: 1 / 5.2, attack: 'Attack', hit: 'Idle_HitReact1', idle: 'Idle', aim: 'Idle_2_HeadLow' },
+  boar:  { move: 'Walk', moveRate: 1 / 2.8, attack: 'Attack_Headbutt', hit: 'Idle_HitReact1', idle: 'Idle', aim: 'Idle_Headlow', charge: 'Gallop' },
+  brute: { move: 'Walk', moveRate: 1 / 1.6, attack: 'Weapon', hit: 'HitReact', idle: 'Idle', aim: 'Idle' },
+  lion:  { move: 'Run', moveRate: 1 / 4.5, attack: 'Punch', hit: 'HitReact', idle: 'Idle', aim: 'Jump_Idle', charge: 'Run' },
+};
 
 class Enemy {
   constructor(type, at) {
     this.type = type;
     this.s = ENEMIES[type];
-    const m = makeEnemy(type);
-    this.mesh = m.group;
-    this.parts = m.parts;
-    this.mats = m.mats;
+    if (assetsReady) {
+      const m = instance(type);
+      this.mesh = m.group;
+      this.parts = {};
+      this.mats = m.mats;
+      this.anim = m.anim;
+      this.anim.play(ANIM[type].move, { speed: 1 });
+    } else {
+      const m = makeEnemy(type);
+      this.mesh = m.group;
+      this.parts = m.parts;
+      this.mats = m.mats;
+    }
     this.pos = at.clone();
     this.knock = new V3();
     this.hp = this.s.hp;
@@ -273,9 +342,17 @@ function damageEnemy(e, dmg, dir, knock, source) {
   if (source === 'chain' && state.team.lifesteal > 0) {
     for (const g of glads) if (!g.downed) g.hp = Math.min(state.team.maxHp, g.hp + dmg * state.team.lifesteal);
   }
+  if (e.hp > 0 && e.anim && e.state === 'chase' && e.stun <= 0) e.anim.play(ANIM[e.type].hit, { once: true, length: 0.3, restart: true });
   if (e.hp <= 0) {
     e.dead = true;
-    e.remove();
+    if (e.anim && e.anim.has('Death')) {
+      if (e.line) e.line.visible = false;
+      if (e.ring) e.ring.visible = false;
+      e.anim.lock = 0;
+      e.anim.play('Death', { once: true, hold: true, length: 0.7 });
+      e.corpseT = 1.4;
+      corpses.push(e);
+    } else e.remove();
     state.stats.kills++;
     if (source === 'chain') state.stats.chainKills++;
     fx.burst({ x: e.pos.x, y: 0.8, z: e.pos.z }, 0x8c8c8c, 26, 7, 5);
@@ -311,9 +388,11 @@ function updateEnemy(e, dt) {
   if (e.stun > 0) {
     e.stun -= dt;
     e.mesh.rotation.z = Math.sin(state.time * 30) * 0.12;
+    e.anim?.loop(ANIM[e.type].hit, 0.6);
     return;
   }
   e.mesh.rotation.z = 0;
+  const A = ANIM[e.type];
 
   if (e.state === 'chase') {
     e.facing = turn(e.facing, angleTo(e.pos, target.pos), Math.min(1, dt * 8));
@@ -321,7 +400,8 @@ function updateEnemy(e, dt) {
     if (dist > stop) {
       e.pos.x += Math.sin(e.facing) * s.speed * dt;
       e.pos.z += Math.cos(e.facing) * s.speed * dt;
-    }
+      e.anim?.loop(A.move, s.speed * A.moveRate);
+    } else e.anim?.loop(A.idle);
     if (e.cd <= 0) {
       if (e.type === 'boar' && dist < s.range) startAim(e, target);
       else if (e.type === 'lion' && dist > 5.5 && Math.random() < 0.6) startAim(e, target);
@@ -329,6 +409,7 @@ function updateEnemy(e, dt) {
         e.state = 'windup';
         e.t = s.windup;
         if (e.ring) e.ring.visible = true;
+        e.anim?.play(A.attack, { once: true, length: s.windup + 0.35, restart: true });
       }
     }
   } else if (e.state === 'windup') {
@@ -346,7 +427,7 @@ function updateEnemy(e, dt) {
     if (e.t <= 0) {
       if (e.type === 'brute') {
         e.ring.visible = false;
-        e.parts.arm.rotation.x = 0.6;
+        if (e.parts.arm) e.parts.arm.rotation.x = 0.6;
         shake.add(0.7);
         fx.burst({ x: e.pos.x, y: 0.1, z: e.pos.z }, COLORS.sandDark, 40, 9, 3);
         for (const g of glads) if (distXZ(g.pos, e.pos) < s.slamR) hurtGladiator(g, s.dmg, e.pos, 12);
@@ -374,6 +455,7 @@ function updateEnemy(e, dt) {
     if (e.t <= 0) {
       e.state = 'charge';
       e.t = 1.1;
+      e.anim?.play(ANIM[e.type].charge, { speed: 1.6 });
       e.hitSet.clear();
       e.line.visible = false;
     }
@@ -404,6 +486,7 @@ function updateEnemy(e, dt) {
 function startAim(e, target) {
   e.state = 'aim';
   e.t = e.s.windup + 0.2;
+  e.anim?.play(ANIM[e.type].aim, { fade: 0.1 });
   e.dir.set(Math.sin(e.facing), 0, Math.cos(e.facing));
   placeLine(e);
 }
@@ -476,6 +559,7 @@ function revives(dt) {
     else g.revive = Math.max(0, g.revive - dt * 0.5);
     if (g.revive >= 1) {
       g.downed = false;
+      if (g.anim) { g.anim.lock = 0; g.anim.play('StandUp', { once: true, length: 0.6 }); }
       g.hp = state.team.maxHp * 0.35;
       g.invuln = 1.5;
       fx.burst({ x: g.pos.x, y: 1, z: g.pos.z }, 0xffffff, 20, 4, 5);
@@ -536,9 +620,14 @@ function startRun(duo) {
   startFight(0);
 }
 
-function startFight(i) {
-  for (const e of enemies) e.remove();
+function clearEnemies() {
+  for (const e of [...enemies, ...corpses]) e.remove();
   enemies = [];
+  corpses = [];
+}
+
+function startFight(i) {
+  clearEnemies();
   state.fight = i;
   const b = BATTLES[i];
   const list = b.spawns.flatMap(([t, n]) => Array(n).fill(t));
@@ -550,7 +639,7 @@ function startFight(i) {
   state.roarT = 9;
   glads[0].reset(-2.5, 3);
   glads[1].reset(2.5, 3);
-  for (const g of glads) g.mesh.rotation.z = 0;
+  for (const g of glads) { g.mesh.rotation.z = 0; if (g.anim) { g.anim.lock = 0; g.anim.play('Idle', { fade: 0 }); } }
   chain.length = state.team.chainLen;
   chain.reset(glads[0].pos, glads[1].pos);
   show(null);
@@ -600,7 +689,7 @@ function pickUpgrade(u) {
 function endRun(won) {
   const s = state.stats;
   const t = Math.round(state.time);
-  $('end-title').textContent = won ? '獅王倒下，你們自由了！' : '兩人都倒下了';
+  $('end-title').textContent = won ? '魔王倒下，你們自由了！' : '兩人都倒下了';
   $('end-sub').textContent = won ? '六場戰鬥全數勝利。' : `止步於第 ${state.fight + 1} 戰：${BATTLES[state.fight].name}`;
   $('end-stats').innerHTML = [
     ['時間', `${Math.floor(t / 60)} 分 ${t % 60} 秒`],
@@ -609,6 +698,7 @@ function endRun(won) {
     ['承受傷害', Math.round(s.taken)],
     ['倒地次數', s.downs],
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  if (won) for (const g of glads) if (g.anim) { g.anim.lock = 0; g.anim.play('Victory', { fade: 0.2 }); }
   setMode(won ? 'win' : 'over');
   show('end');
 }
@@ -651,9 +741,9 @@ function onKey(code) {
 $('btn-solo').onclick = () => startRun(false);
 $('btn-duo').onclick = () => startRun(true);
 $('btn-resume').onclick = () => setPaused(false);
-$('btn-quit').onclick = () => { for (const e of enemies) e.remove(); enemies = []; setMode('title'); show('title'); };
+$('btn-quit').onclick = () => { clearEnemies(); toTitle(); };
 $('btn-again').onclick = () => startRun(state.duo);
-$('btn-title').onclick = () => { for (const e of enemies) e.remove(); enemies = []; setMode('title'); show('title'); };
+$('btn-title').onclick = () => { clearEnemies(); toTitle(); };
 
 /* ---------- 每一格 ---------- */
 function update(dt) {
@@ -665,21 +755,21 @@ function update(dt) {
     if (state.spawnT <= 0 && enemies.filter((e) => !e.dead).length < MAX_ALIVE) {
       const type = state.queue.shift();
       const e = spawn(type);
-      if (type === 'lion') banner('獅王登場！', 2);
+      if (type === 'lion') banner('魔王登場！', 2);
       if (type === 'brute' && !enemies.some((x) => x !== e && x.type === 'brute')) banner('巨人：看到紅圈就閃開', 2.2);
-      if (type === 'boar' && state.fight === 1) banner('野豬：會沿紅線衝刺，撞牆會暈', 2.4);
+      if (type === 'boar' && state.fight === 1) banner('蠻牛：會沿紅線衝刺，撞牆會暈', 2.4);
       state.spawnT = SPAWN_GAP;
     }
   }
 
-  // 獅王怒吼召喚野狼
+  // 魔王怒吼召喚野狼
   const lion = enemies.find((e) => e.type === 'lion' && !e.dead);
   if (lion) {
     state.roarT -= dt;
     if (state.roarT <= 0) {
       state.roarT = 11;
       shake.add(0.8);
-      banner('獅王怒吼，野狼來了！', 1.6);
+      banner('魔王怒吼，野狼來了！', 1.6);
       const alive = enemies.filter((e) => !e.dead).length;
       for (let k = 0; k < Math.min(2, MAX_ALIVE - alive); k++) spawn('wolf');
     }
@@ -707,6 +797,8 @@ function update(dt) {
   enemies = enemies.filter((e) => !e.dead);
 
   revives(dt);
+  for (const e of corpses) { e.corpseT -= dt; if (e.corpseT < 0.4) e.mesh.position.y = -(0.4 - e.corpseT) * 2.5; }
+  corpses = corpses.filter((e) => { if (e.corpseT > 0) return true; e.remove(); return false; });
 
   // 勝負
   if (glads.every((g) => g.downed) && state.overT < 0) { state.overT = 1.6; banner('兩人都倒下了…', 1.6); }
@@ -717,14 +809,22 @@ function update(dt) {
 
 /* ---------- 畫面同步 ---------- */
 function syncMeshes(dt) {
+  const animDt = state.mode === 'paused' ? 0 : dt;
   for (const g of glads) {
-    g.mesh.position.set(g.pos.x, g.downed ? 0.3 : Math.abs(Math.sin(g.walk)) * 0.08, g.pos.z);
+    g.anim?.update(animDt);
+    if (g.anim) g.mesh.position.set(g.pos.x, 0, g.pos.z);
+    else g.mesh.position.set(g.pos.x, g.downed ? 0.3 : Math.abs(Math.sin(g.walk)) * 0.08, g.pos.z);
     g.mesh.rotation.y = g.facing;
     const blink = g.invuln > 0 && !g.downed && Math.floor(state.time * 20) % 2 === 0;
     g.mesh.visible = !blink || g.flash > 0;
     for (const m of g.mats) { m.emissive.setScalar(g.flash > 0 ? 1 : 0); m.emissiveIntensity = g.flash > 0 ? 0.8 : 0; }
   }
+  for (const e of corpses) {
+    e.anim.update(animDt);
+    for (const m of e.mats) m.emissiveIntensity = 0;
+  }
   for (const e of enemies) {
+    e.anim?.update(animDt * (e.stun > 0 ? 0.5 : 1));
     e.mesh.position.x = e.pos.x;
     e.mesh.position.z = e.pos.z;
     if (e.state !== 'aim') e.mesh.position.y = 0;
@@ -792,12 +892,16 @@ function frame(now) {
 }
 
 // 標題畫面：兩人站在場中央
-glads[0].reset(-2.5, 0.5);
-glads[1].reset(2.5, 0.5);
-glads[0].facing = glads[1].facing = 0;
-chain.reset(glads[0].pos, glads[1].pos);
+function toTitle() {
+  glads[0].reset(-2.5, 0.5);
+  glads[1].reset(2.5, 0.5);
+  glads[0].facing = glads[1].facing = 0;
+  for (const g of glads) if (g.anim) { g.anim.lock = 0; g.anim.play('Idle', { fade: 0 }); }
+  chain.reset(glads[0].pos, glads[1].pos);
+  setMode('title');
+  show('title');
+}
 if (matchMedia('(hover: none)').matches) $('touch-note').hidden = false;
-setMode('title');
-show('title');
+toTitle();
 requestAnimationFrame(frame);
 window.__game = { state, glads, get enemies() { return enemies; }, chain, startRun, spawn };

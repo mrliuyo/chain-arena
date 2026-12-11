@@ -12,7 +12,7 @@
 - **倒地**：HP 歸零會倒下，被鎖鏈拖著走。隊友站在旁邊 2 秒就能扶起來；兩人都倒下就結束。
 - **傷勢**：倒下過的人戰後會隨機帶一個傷（跛腳、臂傷、驚魂），會一直跟著到治好為止。
 - **升級**：每場勝利後三選一（劍、鎖鏈、HP、衝刺等）；有人受傷時會出現「找醫生」。
-- **野獸**：野狼（成群）、野豬（沿紅線衝刺，撞牆會暈）、巨人（紅圈範圍重擊）、獅王（衝撲、揮爪、怒吼召喚野狼）。
+- **野獸**：野狼（成群）、蠻牛（沿紅線衝刺，撞牆會暈）、巨人（紅圈範圍重擊）、魔王（衝撲、揮爪、怒吼召喚野狼）。
 
 | | P1 | P2（雙人） |
 |---|---|---|
@@ -38,6 +38,16 @@ src/models.js   低多邊形模型與競技場
 src/fx.js       粒子與鏡頭震動
 src/config.js   戰鬥、野獸、升級、傷勢數值
 ```
+
+## 素材來源
+
+角色與野獸模型來自 [Quaternius](https://quaternius.com)，授權為 CC0（公眾領域，可自由使用）：
+
+- 角鬥士：Knight_Male、Viking_Male（Ultimate Animated Character Pack）
+- 野狼、蠻牛：Wolf、Bull（Ultimate Animated Animal Pack）
+- 巨人、魔王：Yeti、Demon（Ultimate Monsters）
+
+模型放在 `assets/models/`，由 `src/assets.js` 用 GLTFLoader 載入；載入失敗時會改用 `src/models.js` 的基本幾何模型。
 
 ## 本機執行
 

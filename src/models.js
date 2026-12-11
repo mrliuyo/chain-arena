@@ -170,7 +170,7 @@ export function makeArena(scene) {
   return { gates };
 }
 
-// 敵人攻擊預警：野豬的衝刺線、巨人的落地圈
+// 敵人攻擊預警：蠻牛的衝刺線、巨人的落地圈
 export function makeTelegraphs(scene) {
   const mat = new THREE.MeshBasicMaterial({ color: COLORS.danger, transparent: true, opacity: 0.35, depthWrite: false });
   return {
