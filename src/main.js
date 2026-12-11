@@ -122,7 +122,7 @@ class Gladiator {
       const hand = m.bone('FistR') || m.bone('Fist.R'); // GLTFLoader 會拿掉名稱裡的點
       if (hand) {
         const holder = new THREE.Group();
-        holder.rotation.set(Math.PI / 2, 0, 0);
+        holder.rotation.set(-Math.PI / 2, 0, 0); // 劍刃朝拳頭的 +Y，揮劍時才會往前劈
         holder.scale.setScalar(1 / hand.getWorldScale(new V3()).x * 1.1);
         holder.add(sword);
         hand.add(holder);
@@ -156,7 +156,7 @@ class Gladiator {
     this.pos.set(x, 0, z);
     this.vel.set(0, 0, 0);
     this.facing = Math.PI;
-    this.attackT = 0; this.attackCd = 0;
+    this.attackT = 0; this.attackCd = 0; this.attackLen = 0.22;
     this.dashT = 0; this.dashCd = 0; this.dashDir = new V3();
     this.invuln = 0; this.flash = 0;
     this.downed = false; this.revive = 0; this.wasDowned = false;
@@ -195,6 +195,9 @@ function hurtGladiator(g, dmg, from, knock = 6) {
   }
 }
 
+const SLASH_LEN = 0.5;          // 揮劍動畫長度（秒）
+const SLASH_HIT = [0.38, 0.78]; // 劍往前劈的區段（動畫進度）
+
 function updateGladiator(g, inp, dt) {
   g.attackCd -= dt; g.dashCd -= dt; g.invuln -= dt; g.flash -= dt;
 
@@ -226,23 +229,29 @@ function updateGladiator(g, inp, dt) {
     if (inp.mx || inp.mz) g.dashDir.set(inp.mx, 0, inp.mz);
     else g.dashDir.set(Math.sin(g.facing), 0, Math.cos(g.facing));
     g.facing = Math.atan2(g.dashDir.x, g.dashDir.z);
+    g.attackT = 0; // 衝刺會取消揮劍
     g.anim?.play('Roll', { once: true, length: 0.34, restart: true });
   }
 
-  if (inp.attack && g.attackCd <= 0) {
-    g.attackT = 0.22;
+  if (inp.attack && g.attackCd <= 0 && g.dashT <= 0) {
+    // 有模型時整段揮劍動畫要播完，攻速升級會讓動作變快而不是被打斷
+    g.attackLen = g.anim ? Math.min(SLASH_LEN, state.team.attackCd) : 0.22;
+    g.attackT = g.attackLen;
     g.attackCd = state.team.attackCd;
     g.swingHit.clear();
     const near = nearestEnemy(g.pos, 3.6);
     if (near) g.facing = angleTo(g.pos, near.pos);
-    g.anim?.play('SwordSlash', { once: true, length: 0.4, restart: true, fade: 0.05 });
+    g.anim?.play('SwordSlash', { once: true, length: g.attackLen, restart: true, fade: 0.05 });
   }
 
   if (g.attackT > 0) {
     g.attackT -= dt;
-    const p = 1 - Math.max(0, g.attackT) / 0.22;
+    const p = 1 - Math.max(0, g.attackT) / g.attackLen;
     if (g.sword) g.sword.rotation.y = 1.4 - p * 2.8;
+    // 動畫裡劍往前劈下的那一段才算命中
+    const striking = !g.anim || (p >= SLASH_HIT[0] && p <= SLASH_HIT[1]);
     for (const e of enemies) {
+      if (!striking) break;
       if (e.dead || g.swingHit.has(e)) continue;
       const d = distXZ(g.pos, e.pos);
       if (d > 2.3 + e.s.radius) continue;
