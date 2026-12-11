@@ -218,6 +218,9 @@ export class Animator {
     a.play();
     this.cur = a;
     this.name = name;
+    // 線上時，客人照這份紀錄重播同一個動作
+    this.ver = (this.ver || 0) + 1;
+    this.req = [name, once ? 1 : 0, fade, Math.round(speed * 1000) / 1000, hold ? 1 : 0];
     this.lock = once && !hold ? a.getClip().duration / speed : hold ? Infinity : 0;
   }
 

@@ -12,8 +12,17 @@ export const COLORS = {
   stoneLight: 0x3a3a3a,
   p1: 0xf5f5f5,
   p2: 0x8c8c8c,
+  p3: 0xd9a55b,
+  p4: 0x6fa8c9,
   metal: 0xb8b8b8,
   danger: 0xe5484d,
+};
+
+// 四人（兩組）時的難度：野獸數量、同時在場上限、血量倍率
+export const FOUR_P = {
+  count: 1.7,
+  maxAlive: 11,
+  hp: { wolf: 1, boar: 1.15, brute: 1.35, lion: 1.7 },
 };
 
 // 六場戰鬥：[野獸種類, 數量]
@@ -53,11 +62,11 @@ export const UPGRADES = [
   { id: 'vital',   name: '強健',       desc: '最大 HP +20，並回滿這 20', apply: (t, g) => { t.maxHp += 20; g.forEach((x) => (x.hp += 20)); } },
   { id: 'dash',    name: '靈巧',       desc: '翻滾冷卻 -25%',            apply: (t) => (t.dashCd *= 0.75) },
   { id: 'leech',   name: '嗜血鎖鏈',   desc: '鎖鏈造成傷害的 8% 回復 HP', apply: (t) => (t.lifesteal += 0.08) },
-  { id: 'rest',    name: '包紮休息',   desc: '兩人各回復 50% HP',        apply: (t, g) => g.forEach((x) => (x.hp = Math.min(t.maxHp, x.hp + t.maxHp * 0.5))) },
+  { id: 'rest',    name: '包紮休息',   desc: '每人回復 50% HP',        apply: (t, g) => g.forEach((x) => (x.hp = Math.min(t.maxHp, x.hp + t.maxHp * 0.5))) },
   { id: 'fleet',   name: '輕裝',       desc: '移動速度 +12%',            apply: (t) => (t.moveSpeed *= 1.12) },
 ];
 
-export const CURE = { id: 'cure', name: '找醫生', desc: '治好兩人身上所有傷勢', apply: (t, g) => g.forEach((x) => (x.injuries = [])) };
+export const CURE = { id: 'cure', name: '找醫生', desc: '治好所有人身上的傷勢', apply: (t, g) => g.forEach((x) => (x.injuries = [])) };
 
 // 倒地過的角鬥士，戰後會隨機帶一個傷
 export const INJURIES = [

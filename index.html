@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>鎖鏈角鬥場 · Chain Arena</title>
-  <meta name="description" content="兩名角鬥士被鎖鏈綁在一起，在競技場對抗野獸的 3D 網頁遊戲。單人帶 AI 夥伴，或兩人同機合作。" />
+  <meta name="description" content="角鬥士被鎖鏈兩兩綁在一起，在競技場對抗野獸的 3D 網頁遊戲。單人帶 AI 夥伴、兩人同機，或線上最多 4 人合作。" />
   <meta name="theme-color" content="#0A0A0A" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230A0A0A'/%3E%3Ccircle cx='11' cy='16' r='5' fill='none' stroke='%23F5F5F5' stroke-width='3'/%3E%3Ccircle cx='21' cy='16' r='5' fill='none' stroke='%23F5F5F5' stroke-width='3'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="style.css" />
@@ -18,17 +18,29 @@
   <!-- 戰鬥中 HUD -->
   <div id="hud" aria-live="off">
     <div class="players">
-      <div class="pcard" id="p1">
-        <div class="prow"><b>P1</b><span id="p1-num"></span></div>
+      <div class="pcard" id="p1" style="--pc:#F5F5F5">
+        <div class="prow"><b id="p1-label">P1</b><span id="p1-num"></span></div>
         <div class="bar"><i id="p1-hp"></i></div>
         <div class="dashbar"><i id="p1-dash"></i></div>
         <div class="inj" id="p1-inj"></div>
       </div>
-      <div class="pcard" id="p2">
+      <div class="pcard" id="p2" style="--pc:#8C8C8C">
         <div class="prow"><b id="p2-label">P2</b><span id="p2-num"></span></div>
         <div class="bar"><i id="p2-hp"></i></div>
         <div class="dashbar"><i id="p2-dash"></i></div>
         <div class="inj" id="p2-inj"></div>
+      </div>
+      <div class="pcard" id="p3" style="--pc:#D9A55B" hidden>
+        <div class="prow"><b id="p3-label">P3</b><span id="p3-num"></span></div>
+        <div class="bar"><i id="p3-hp"></i></div>
+        <div class="dashbar"><i id="p3-dash"></i></div>
+        <div class="inj" id="p3-inj"></div>
+      </div>
+      <div class="pcard" id="p4" style="--pc:#6FA8C9" hidden>
+        <div class="prow"><b id="p4-label">P4</b><span id="p4-num"></span></div>
+        <div class="bar"><i id="p4-hp"></i></div>
+        <div class="dashbar"><i id="p4-dash"></i></div>
+        <div class="inj" id="p4-inj"></div>
       </div>
     </div>
     <div class="fightinfo"><span id="fight"></span><span id="left"></span></div>
@@ -41,10 +53,12 @@
     <div class="panel wide">
       <p class="eyebrow">合作 · 3D · 網頁遊戲</p>
       <h1>鎖鏈角鬥場</h1>
-      <p class="lead">兩名角鬥士被一條鐵鏈綁在一起。<br />拉直鎖鏈甩過野獸、扶起倒下的隊友，撐過六場戰鬥。</p>
+      <p class="lead">角鬥士被鐵鏈兩兩綁在一起。<br />拉直鎖鏈甩過野獸、扶起倒下的隊友，撐過六場戰鬥。單人、同機雙人，或線上最多 4 人。</p>
       <div class="actions">
         <button class="btn primary" id="btn-solo"><span class="key">1</span>單人（AI 夥伴）</button>
         <button class="btn" id="btn-duo"><span class="key">2</span>雙人同機</button>
+        <button class="btn" id="btn-host"><span class="key">3</span>線上：建立房間</button>
+        <button class="btn" id="btn-join"><span class="key">4</span>線上：加入房間</button>
         <a class="btn" href="test.html">動作測試</a>
       </div>
       <div class="controls">
@@ -68,11 +82,37 @@
           <p>鎖鏈拉直時快速移動或翻滾，甩過去的鏈子會打傷野獸。</p>
           <p>翻滾全程無敵；格擋能擋正面攻擊，剛舉劍就被打到是完美格擋，野獸會暈眩。</p>
           <p>隊友倒下會被鏈子拖著走，站在旁邊 2 秒就能扶起來；倒下過的人戰後會帶傷。</p>
+          <p>線上最多 4 人：2 人一組；3～4 人分成兩組，各綁一條鏈，空位由 AI 補上。線上用 P1 的按鍵或方向鍵＋<kbd>J</kbd><kbd>K</kbd><kbd>L</kbd>。</p>
           <p><kbd>Esc</kbd> 暫停</p>
         </div>
       </div>
       <p class="note" id="load-note" hidden>載入角色模型中…</p>
+      <p class="note" id="net-note" hidden></p>
       <p class="note" id="touch-note" hidden>這個遊戲需要鍵盤，請用電腦遊玩。</p>
+    </div>
+  </section>
+
+  <!-- 線上大廳 -->
+  <section class="screen" id="lobby" hidden>
+    <div class="panel">
+      <p class="eyebrow">線上合作 · 最多 4 人</p>
+      <h2 class="big" id="lobby-title">線上</h2>
+      <div class="room" id="lobby-code" hidden>
+        <span class="muted">房號</span>
+        <strong id="room-code">····</strong>
+        <button class="btn" id="btn-copy">複製邀請連結</button>
+      </div>
+      <div class="joinrow" id="lobby-join" hidden>
+        <input id="join-code" maxlength="4" autocomplete="off" spellcheck="false" placeholder="房號" aria-label="房號" />
+        <button class="btn primary" id="btn-join-go">加入</button>
+      </div>
+      <p class="muted" id="lobby-status"></p>
+      <ol class="slots" id="lobby-slots"></ol>
+      <p class="muted small">2 人時只有第一組；3～4 人分成兩組，各綁一條鏈。房主的電腦負責跑整個遊戲，網路越穩越好。</p>
+      <div class="actions">
+        <button class="btn primary" id="btn-start" hidden disabled>開始遊戲</button>
+        <button class="btn" id="btn-leave">離開</button>
+      </div>
     </div>
   </section>
 
@@ -81,7 +121,7 @@
     <div class="panel">
       <h2 class="big" id="up-title"></h2>
       <ul class="notes" id="up-notes"></ul>
-      <p class="muted">選一個強化（按 1 / 2 / 3）</p>
+      <p class="muted" id="up-hint">選一個強化（按 1 / 2 / 3）</p>
       <div class="cards" id="up-cards"></div>
     </div>
   </section>
@@ -90,6 +130,7 @@
   <section class="screen" id="pause" hidden>
     <div class="panel narrow">
       <h2 class="big">暫停</h2>
+      <p class="muted" id="pause-online" hidden>線上遊戲不會暫停，戰鬥還在進行。</p>
       <div class="actions col">
         <button class="btn primary" id="btn-resume">繼續（Esc）</button>
         <button class="btn" id="btn-quit">回到標題</button>
