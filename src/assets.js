@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { makeGladiator } from './models.js';
 
 // height：遊戲裡的身高（公尺）；yaw：讓模型面向 +Z 的修正角度
 const DEFS = {
@@ -59,6 +60,23 @@ export function instance(key) {
   const group = new THREE.Group();
   group.add(root);
   return { group, mats, anim: new Animator(root, a.clips), bone: (n) => root.getObjectByName(n) };
+}
+
+// 角鬥士模型沒有武器：把劍綁在右手的骨頭上（遊戲與動作測試頁共用）
+export function armWithSword(m, color = 0xf5f5f5) {
+  const hand = m.bone('FistR') || m.bone('Fist.R'); // GLTFLoader 會拿掉名稱裡的點
+  if (!hand) return null;
+  const sword = makeGladiator(color).sword;
+  sword.position.set(0, 0, 0);
+  sword.rotation.set(0, 0, 0);
+  const holder = new THREE.Group();
+  holder.rotation.set(-Math.PI / 2, 0, 0); // 劍刃朝拳頭的 +Y，揮劍時才會往前劈
+  m.group.updateMatrixWorld(true);
+  holder.scale.setScalar((1 / hand.getWorldScale(new THREE.Vector3()).x) * 1.1 * m.group.scale.x);
+  holder.add(sword);
+  hand.add(holder);
+  sword.traverse((o) => { if (o.isMesh) { o.castShadow = true; m.mats.push(o.material); } });
+  return sword;
 }
 
 export class Animator {

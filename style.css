@@ -68,6 +68,8 @@ h1 { font-size: clamp(40px, 6vw, 64px); margin: 0 0 10px; letter-spacing: .06em;
   padding: 12px 20px; border-radius: 12px; border: 1px solid var(--line); background: #1E1E1E;
   font-weight: 700; font-size: 16px; cursor: pointer; transition: border-color .15s, transform .15s, background .15s;
 }
+a.btn { color: var(--text); text-decoration: none; }
+.btn:disabled { opacity: .4; cursor: default; transform: none; }
 .btn:hover { border-color: var(--text); transform: translateY(-1px); }
 .btn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
 .btn.primary:hover { background: var(--main); }

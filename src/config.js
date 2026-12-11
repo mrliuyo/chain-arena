@@ -65,3 +65,14 @@ export const INJURIES = [
   { id: 'arm',    name: '臂傷', desc: '劍傷害 -25%' },
   { id: 'shaken', name: '驚魂', desc: '衝刺冷卻 +50%' },
 ];
+
+// 各野獸要用的動畫（名稱來自模型檔）
+export const ANIM = {
+  wolf:  { move: 'Gallop', moveRate: 1 / 5.2, attack: 'Attack', hit: 'Idle_HitReact1', idle: 'Idle', aim: 'Idle_2_HeadLow' },
+  boar:  { move: 'Walk', moveRate: 1 / 2.8, attack: 'Attack_Headbutt', hit: 'Idle_HitReact1', idle: 'Idle', aim: 'Idle_Headlow', charge: 'Gallop' },
+  brute: { move: 'Walk', moveRate: 1 / 1.6, attack: 'Weapon', hit: 'HitReact', idle: 'Idle', aim: 'Idle' },
+  lion:  { move: 'Run', moveRate: 1 / 4.5, attack: 'Punch', hit: 'HitReact', idle: 'Idle', aim: 'Jump_Idle', charge: 'Run' },
+};
+
+export const SLASH_LEN = 0.5;          // 揮劍動畫長度（秒）
+export const SLASH_HIT = [0.38, 0.78]; // 劍往前劈、會造成傷害的區段（動畫進度）

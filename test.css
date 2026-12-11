@@ -1,0 +1,69 @@
+/* 動作測試頁 */
+body.viewer { overflow: hidden; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+.side {
+  position: fixed; left: 16px; top: 16px; bottom: 16px; width: 300px;
+  display: flex; flex-direction: column; gap: 8px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px;
+  backdrop-filter: blur(6px); overflow: hidden;
+}
+.side h1 { margin: 6px 0 4px; font-size: 22px; }
+.side h2 { margin: 10px 0 0; font-size: 13px; letter-spacing: .12em; color: var(--muted); font-weight: 600; }
+.side-head .muted { margin: 0; font-size: 13px; line-height: 1.5; }
+.back { color: var(--muted); text-decoration: none; font-size: 13px; }
+.back:hover { color: var(--text); }
+.hint { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+.chips { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.chip {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+  background: #141414; border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; text-align: left;
+}
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.chip .key { width: 18px; height: 18px; font-size: 11px; }
+
+.clips { flex: 1; overflow-y: auto; display: grid; align-content: start; gap: 4px; padding-right: 4px; margin-right: -6px; }
+.clip {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border-radius: 10px;
+  background: transparent; border: 1px solid transparent; color: var(--text); font: inherit; cursor: pointer; text-align: left;
+}
+.clip:hover { background: #161616; border-color: var(--line); }
+.clip[aria-pressed="true"] { background: #1e1e1e; border-color: var(--text); }
+.clip b { font-family: var(--mono); font-size: 13px; font-weight: 500; }
+.clip .dur { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.clip .use { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.clip .use em { font-style: normal; color: var(--bg); background: var(--main); border-radius: 4px; padding: 0 5px; margin-right: 6px; font-size: 11px; }
+
+.dock {
+  position: fixed; left: 332px; right: 16px; bottom: 16px;
+  display: grid; gap: 10px; padding: 14px 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(6px);
+}
+.now { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.now strong { font-family: var(--mono); font-size: 16px; }
+.now .muted { font-size: 13px; }
+
+.timeline { display: flex; align-items: center; gap: 12px; }
+.track { position: relative; flex: 1; height: 22px; display: flex; align-items: center; }
+.track input { width: 100%; margin: 0; position: relative; z-index: 1; accent-color: var(--text); }
+.hitzone { position: absolute; top: 3px; bottom: 3px; background: rgba(229, 72, 77, .35); border: 1px solid var(--danger); border-radius: 4px; }
+.time { font-family: var(--mono); font-size: 13px; color: var(--muted); min-width: 120px; text-align: right; }
+
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn.small { padding: 7px 12px; font-size: 13px; border-radius: 9px; }
+.btn.small.active { border-color: var(--text); }
+.toggle, .speed { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: 6px; }
+.toggle input { accent-color: var(--text); }
+.speed input { width: 120px; accent-color: var(--text); }
+.speed output { font-family: var(--mono); color: var(--text); min-width: 46px; }
+.keys { margin-left: auto; font-size: 12px; }
+
+.note.error { position: fixed; left: 50%; top: 20px; transform: translateX(-50%); margin: 0; background: var(--panel); }
+
+@media (max-width: 860px) {
+  .side { right: 16px; width: auto; bottom: auto; max-height: 42vh; }
+  .dock { left: 16px; }
+  .keys { display: none; }
+}

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>動作測試 · 鎖鏈角鬥場</title>
+  <meta name="theme-color" content="#0A0A0A" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230A0A0A'/%3E%3Ccircle cx='11' cy='16' r='5' fill='none' stroke='%23F5F5F5' stroke-width='3'/%3E%3Ccircle cx='21' cy='16' r='5' fill='none' stroke='%23F5F5F5' stroke-width='3'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="test.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+  </script>
+</head>
+<body class="viewer">
+  <canvas id="view" aria-label="動作預覽"></canvas>
+
+  <aside class="side" id="side">
+    <div class="side-head">
+      <a class="back" href="./">← 回遊戲</a>
+      <h1>動作測試</h1>
+      <p class="muted">選角色或野獸，點動作播放。拖曳畫面轉視角、滾輪縮放。</p>
+    </div>
+
+    <h2>模型</h2>
+    <div class="chips" id="models"></div>
+
+    <h2>動作 <span class="muted" id="clip-count"></span></h2>
+    <p class="hint">標「遊戲中」的是遊戲裡實際會用到的動作，旁邊寫的是用途。</p>
+    <div class="clips" id="clips"></div>
+  </aside>
+
+  <section class="dock" id="dock">
+    <div class="now">
+      <strong id="now-name">載入中…</strong>
+      <span class="muted" id="now-use"></span>
+    </div>
+
+    <div class="timeline">
+      <div class="track" id="track">
+        <div class="hitzone" id="hitzone" hidden title="這段會造成傷害"></div>
+        <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="動畫進度" />
+      </div>
+      <span class="time" id="time">0.00 / 0.00 秒</span>
+    </div>
+
+    <div class="row">
+      <button class="btn small" id="btn-prev" title="上一格（←）">◀︎ 一格</button>
+      <button class="btn small primary" id="btn-play" title="播放 / 暫停（Space）">暫停</button>
+      <button class="btn small" id="btn-next" title="下一格（→）">一格 ▶︎</button>
+      <label class="toggle"><input type="checkbox" id="loop" checked /> 重複播放</label>
+      <label class="speed">速度
+        <input type="range" id="speed" min="0.1" max="2" step="0.05" value="1" aria-label="播放速度" />
+        <output id="speed-out">1.00×</output>
+      </label>
+      <button class="btn small" id="btn-game" title="用遊戲裡的實際長度播放">遊戲速度</button>
+    </div>
+
+    <div class="row">
+      <span class="muted">視角</span>
+      <button class="btn small" data-view="front">正面</button>
+      <button class="btn small" data-view="side">側面</button>
+      <button class="btn small" data-view="back">背面</button>
+      <button class="btn small" data-view="top">上方</button>
+      <label class="toggle"><input type="checkbox" id="turn" /> 自動旋轉</label>
+      <span class="keys muted"><kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐格 <kbd>↑</kbd><kbd>↓</kbd> 換動作 <kbd>1</kbd>–<kbd>6</kbd> 換模型</span>
+    </div>
+  </section>
+
+  <p class="note error" id="err" hidden></p>
+
+  <script type="module" src="src/viewer.js"></script>
+</body>
+</html>

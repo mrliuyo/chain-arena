@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ARENA_R, MAX_ALIVE, SPAWN_GAP, HEAL_BETWEEN, COLORS, BATTLES, ENEMIES, BASE_TEAM, UPGRADES, CURE, INJURIES } from './config.js';
+import { ARENA_R, MAX_ALIVE, SPAWN_GAP, HEAL_BETWEEN, COLORS, BATTLES, ENEMIES, BASE_TEAM, UPGRADES, CURE, INJURIES, ANIM, SLASH_LEN, SLASH_HIT } from './config.js';
 import { makeGladiator, makeEnemy, makeArena, makeTelegraphs } from './models.js';
-import { loadAssets, assetsReady, instance } from './assets.js';
+import { loadAssets, assetsReady, instance, armWithSword } from './assets.js';
 import { Chain } from './chain.js';
 import { Particles, Shake } from './fx.js';
 
@@ -115,19 +115,7 @@ class Gladiator {
       this.mesh = m.group;
       this.mats = m.mats;
       this.anim = m.anim;
-      // 模型沒有武器，把劍綁在右手
-      const sword = makeGladiator(color).sword;
-      sword.position.set(0, 0, 0);
-      sword.rotation.set(0, 0, 0);
-      const hand = m.bone('FistR') || m.bone('Fist.R'); // GLTFLoader 會拿掉名稱裡的點
-      if (hand) {
-        const holder = new THREE.Group();
-        holder.rotation.set(-Math.PI / 2, 0, 0); // 劍刃朝拳頭的 +Y，揮劍時才會往前劈
-        holder.scale.setScalar(1 / hand.getWorldScale(new V3()).x * 1.1);
-        holder.add(sword);
-        hand.add(holder);
-        sword.traverse((o) => { if (o.isMesh) { o.castShadow = true; this.mats.push(o.material); } });
-      }
+      armWithSword(m, color);
       // 腳下的顏色圈，分辨 P1 / P2
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.62, 0.78, 32),
@@ -194,9 +182,6 @@ function hurtGladiator(g, dmg, from, knock = 6) {
     banner(`${g.name} 倒下了！靠近他 2 秒就能扶起來`, 2.2);
   }
 }
-
-const SLASH_LEN = 0.5;          // 揮劍動畫長度（秒）
-const SLASH_HIT = [0.38, 0.78]; // 劍往前劈的區段（動畫進度）
 
 function updateGladiator(g, inp, dt) {
   g.attackCd -= dt; g.dashCd -= dt; g.invuln -= dt; g.flash -= dt;
@@ -277,13 +262,6 @@ function updateGladiator(g, inp, dt) {
 let enemies = [];
 let corpses = []; // 播完死亡動畫才移除
 
-// 各野獸要用的動畫（名稱來自模型檔）
-const ANIM = {
-  wolf:  { move: 'Gallop', moveRate: 1 / 5.2, attack: 'Attack', hit: 'Idle_HitReact1', idle: 'Idle', aim: 'Idle_2_HeadLow' },
-  boar:  { move: 'Walk', moveRate: 1 / 2.8, attack: 'Attack_Headbutt', hit: 'Idle_HitReact1', idle: 'Idle', aim: 'Idle_Headlow', charge: 'Gallop' },
-  brute: { move: 'Walk', moveRate: 1 / 1.6, attack: 'Weapon', hit: 'HitReact', idle: 'Idle', aim: 'Idle' },
-  lion:  { move: 'Run', moveRate: 1 / 4.5, attack: 'Punch', hit: 'HitReact', idle: 'Idle', aim: 'Jump_Idle', charge: 'Run' },
-};
 
 class Enemy {
   constructor(type, at) {
