@@ -20,7 +20,7 @@
 | | P1 | P2（雙人） |
 |---|---|---|
 | 移動 | W A S D | 方向鍵 |
-| 揮劍 | F / Space | Enter / K |
+| 揮劍 | F / Space / 滑鼠左鍵 | Enter / K |
 | 翻滾 | G / 左 Shift | 右 Shift / L |
 | 格擋（按住） | E | / 或 O |
 

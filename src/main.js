@@ -107,7 +107,7 @@ shake.add = (a) => { rawShake(a); emit(['k', a]); };
 const keys = new Set();
 const pressed = new Set();
 const BIND = {
-  p1: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], attack: ['KeyF', 'Space'], dash: ['KeyG', 'ShiftLeft'], block: ['KeyE'] },
+  p1: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], attack: ['KeyF', 'Space', 'Mouse0'], dash: ['KeyG', 'ShiftLeft'], block: ['KeyE'] },
   p2: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], attack: ['Enter', 'NumpadEnter', 'KeyK'], dash: ['ShiftRight', 'KeyL'], block: ['Slash', 'KeyO'] },
 };
 const SOLO_EXTRA = { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], attack: ['Enter', 'KeyJ'], dash: ['ShiftRight', 'KeyK'], block: ['KeyL'] };
@@ -121,6 +121,12 @@ addEventListener('keydown', (e) => {
   onKey(e.code);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
+// 滑鼠左鍵揮劍（P1；線上時每個人都是自己的 P1）
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || state.mode !== 'playing') return;
+  e.preventDefault();
+  pressed.add('Mouse0');
+});
 // 本機遊戲切到別的視窗會暫停；線上遊戲不會停
 addEventListener('blur', () => { keys.clear(); if (state.mode === 'playing' && !net.role) setPaused(true); });
 
